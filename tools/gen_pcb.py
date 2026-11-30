@@ -1,15 +1,19 @@
-"""Milled tree controller PCB (Rob, 25 Nov 2026): the protoboard circuit on single-sided 1.2mm FR4,
-cut 6-up on the PrintNC from copper clad held down with double-sided tape, ALL WITH ONE 1.0mm FLAT
-END MILL (Rob: "going to have to do it all with a 1mm bit in one pass").
+"""Milled tree controller PCB (Rob, 25 Nov 2026): the protoboard circuit on single-sided 1.5mm FR4,
+cut 6-up on the PrintNC from copper clad held down with double-sided tape, with ONE 1.0mm FLAT END
+MILL (Rob: "going to have to do it all with a 1mm bit in one pass") and, since Rob has only the one
+end mill (30 Nov 2026), a 1.0mm twist drill for the small holes and a 2mm end mill for the cut-out. The job runs in the order that
+spends the 1mm end mill least on risky cuts: isolation while it's fresh, then the drill, its two bigger
+holes, and the 2mm cut-out.
 
   python -m tools.gen_pcb          (make all runs it too)
 
 writes electronics/pcb/:
-  cam/tree-pcb-6up-1mm.nc     the whole job in one file: isolation, label, holes, cut-out, 6 boards
+  cam/00_clear_back_copper_1mm.nc  double-sided clad only, run first: skims the component side's copper
   cam/0_air_frame.nc          spindle off, traces the job's footprint 5mm above the sheet (placement check)
-  cam/1_isolation_1mm.nc      the same job in parts, to re-run one step: one pass round every copper area
-  cam/2_drill_1mm.nc          every hole (pecked; JD and the fixing holes bored helically)
-  cam/3_outline_1mm.nc        cuts the 6 boards out, no tabs (the tape holds them)
+  cam/1_isolation_1mm.nc      end mill: one pass round every copper area, and the label
+  cam/2_drill_1mm_twist.nc    twist drill: every 1.0 hole, plus 1.0 pilots for JD and the fixing holes
+  cam/3_bore_1mm.nc           end mill: opens the pilots out to JD 1.4 and the fixing holes 2.2
+  cam/4_outline_2mm.nc        2mm end mill: cuts the 6 boards out, no tabs (the tape holds them)
   gerber/                     the board as Gerber + Excellon, for a viewer or other CAM
   board-*.svg, panel.svg      drawings; checks.md: the design and the G-code checked against the netlist
 
@@ -48,12 +52,12 @@ BOARD_W, BOARD_H = 70.0, 50.0
 HOLE_IN = 2.0            # fixing hole centres in from both edges (tree-box params pb_hole_in)
 FIX_HOLE_D = 2.2         # M2 x 6 into the standoffs' heat-set inserts; 2.2 clears an M2
 INSERT_KEEP = 2.5        # no signal copper this close to a fixing hole's centre (brass insert, screw)
-THICK = 1.2              # FR4 sheet
+THICK = 1.5              # FR4 sheet (Rob, 30 Nov 2026: the clad to be used is 1.5mm)
 GRID_X0 = (BOARD_W - (COLS - 1) * PITCH) / 2    # the hole grid is centred, as in tools/cad_components.grid()
 GRID_Y0 = (BOARD_H - (ROWS - 1) * PITCH) / 2
 
 # ---- the one tool and how it cuts (PrintNC, 18,000 rpm like the tread job) ----
-EM_D = 1.0                         # flat 2-flute carbide end mill: isolation, label, holes, cut-out
+EM_D = 1.0                         # flat 2-flute carbide end mill: isolation, label, JD and fixing holes
 R = EM_D / 2
 CLEAR = EM_D                       # copper to copper between nets = one pass of the cutter
 SLIVER = 0.5                       # pour narrower than this gets its own pass (no loose fingers of copper)
@@ -62,8 +66,24 @@ ISO_FEED, ISO_PLUNGE = 350, 60
 EM_DEPTH = THICK + 0.3             # holes and cut-out: through the board, into the tape
 EM_PECK = 0.75
 EM_PLUNGE, EM_HELIX_FEED, EM_FEED = 60, 150, 300
-EM_STEPDOWN = 0.5                  # cut-out passes (3 to 1.5)
+EM_STEPDOWN = 0.5                  # cut-out passes (4 to 1.8)
 RPM = 18000
+
+# ---- the 1.0 holes: a 1mm twist drill (Rob, 30 Nov 2026: only one 1mm end mill, so it does the
+# isolation while it's fresh, a drill does the small holes, and the end mill's deep cuts come last)
+DR_D = 1.0
+DR_TIP = 0.3                       # a 118 degree point is 0.5 / tan(59) = 0.3 long
+DR_DEPTH = THICK + 0.3 + DR_TIP    # full diameter right through the board, into the tape
+DR_PECK = 0.5                      # then out above the copper to clear the chips
+DR_FEED = 100                      # 0.01mm a turn at DR_RPM
+DR_RPM = 10000                     # suits HSS or carbide
+
+# ---- the cut-out: a 2mm end mill (Rob, 30 Nov 2026: the tool's changing anyway, and a 2mm cutter
+# doesn't snap at 1.8 deep). The boards are 4mm apart, so neighbouring cuts just meet.
+CUT_D = 2.0
+CUT_R = CUT_D / 2
+CUT_STEPDOWN = 1.0                 # two passes: 1.0, then 1.8
+CUT_FEED, CUT_PLUNGE = 450, 60
 Z_SAFE, Z_CLEAR = 3.0, 15.0
 Z_HOP, HOP_MAX = 1.0, 20.0         # short hops between isolation loops stay 1mm up
 Z_APPROACH = 0.3                   # rapids stop this far above the copper
@@ -303,18 +323,20 @@ def f(v: float) -> str:
 
 
 TOOL = f"{EM_D:g}MM FLAT 2-FLUTE CARBIDE END MILL"
+DRILL = f"{DR_D:g}MM TWIST DRILL"
+CUT_TOOL = f"{CUT_D:g}MM FLAT 2-FLUTE CARBIDE END MILL"
 
 
 class G:
-    def __init__(self, title: str, notes: list[str], spindle: bool = True):
+    def __init__(self, title: str, notes: list[str], spindle: bool = True, tool: str = TOOL, rpm: int = RPM):
         def c(t: str) -> str:            # no brackets inside a comment: LinuxCNC rejects nested ones
             return "(" + t.replace("(", "[").replace(")", "]") + ")"
-        self.lines = ["%", c(title), c(f"TOOL: {TOOL}")] + [c(n) for n in notes] + [
+        self.lines = ["%", c(title), c(f"TOOL: {tool}")] + [c(n) for n in notes] + [
             "(ZERO: X0 Y0 = PANEL BOTTOM-LEFT CORNER, Z0 = TOP OF THE COPPER)",
             "G21 G90 G17 G40 G94 G54",
             f"G00 Z{f(Z_CLEAR)}"]
         if spindle:
-            self.lines += [f"S{RPM} M03", "G04 P3"]
+            self.lines += [f"S{rpm} M03", "G04 P3"]
         self.x = self.y = None
         self.z = Z_CLEAR
 
@@ -403,38 +425,54 @@ def helix(g: G, x: float, y: float, hole_d: float) -> None:
     g.lift()
 
 
+def board_holes(ox: float, oy: float, g: G, keep) -> list[tuple[float, float, float]]:
+    """One board's holes that `keep(d)` picks, nearest-neighbour from where the tool is."""
+    holes = [(x + ox, y + oy, d) for x, y, d in drill_list() if keep(d)]
+    cur = (g.x if g.x is not None else ox, g.y if g.y is not None else oy)
+    out = []
+    while holes:
+        i = min(range(len(holes)), key=lambda k: math.dist(cur, holes[k][:2]))
+        out.append(holes.pop(i))
+        cur = out[-1][:2]
+    return out
+
+
 def drill_moves(g: G) -> None:
+    """Twist drill: every 1.0 hole, and a 1.0 pilot in the middle of each bigger one (the end mill
+    then only opens them out). Pecks of DR_PECK, out above the copper after each to clear the chips."""
     for name, ox, oy in panel_offsets():
-        g.lines.append(f"(BOARD {name}: HOLES)")
-        holes = [(x + ox, y + oy, d) for x, y, d in drill_list()]
-        cur = (g.x if g.x is not None else ox, g.y if g.y is not None else oy)
-        while holes:
-            i = min(range(len(holes)), key=lambda k: math.dist(cur, holes[k][:2]))
-            x, y, d = holes.pop(i)
-            if d <= EM_D + 0.05:
-                g.rapid_to(x, y)
-                g.plunge(0.2, EM_PLUNGE * 4)
-                depth = 0.0
-                while depth > -EM_DEPTH:
-                    depth = max(depth - EM_PECK, -EM_DEPTH)
-                    g.plunge(depth, EM_PLUNGE)
-                    if depth > -EM_DEPTH:
-                        g.lift(0.3)
-                g.lift(1.0)
-            else:
-                helix(g, x, y, d)
-            cur = (x, y)
+        g.lines.append(f"(BOARD {name}: HOLES, TWIST DRILL)")
+        for x, y, _ in board_holes(ox, oy, g, lambda d: True):
+            g.rapid_to(x, y, hop=Z_HOP)
+            g.lines.append(f"G00 Z{f(Z_APPROACH)}")
+            depth = 0.0
+            while depth > -DR_DEPTH:
+                if depth < 0:
+                    g.lines.append(f"G00 Z{f(depth + 0.2)}")    # back down to just above the last peck
+                depth = max(depth - DR_PECK, -DR_DEPTH)
+                g.lines.append(f"G01 Z{f(depth)} F{f(DR_FEED)}")
+                g.lines.append(f"G00 Z{f(Z_APPROACH)}")
+            g.z = Z_APPROACH
+    g.lift()
+
+
+def bore_moves(g: G) -> None:
+    """End mill: opens the drilled pilots out to JD's 1.4 and the fixing holes' 2.2, helically."""
+    for name, ox, oy in panel_offsets():
+        g.lines.append(f"(BOARD {name}: HOLES, OPENED OUT FROM THE PILOTS)")
+        for x, y, d in board_holes(ox, oy, g, lambda d: d > DR_D + 0.05):
+            helix(g, x, y, d)
     g.lift()
 
 
 def outline_loop(ox: float, oy: float) -> list[tuple[float, float]]:
     """The cutter's centre round one board: outside the edge by its radius, corners stay square."""
-    p = box(ox, oy, ox + BOARD_W, oy + BOARD_H).buffer(R, quad_segs=4)
+    p = box(ox, oy, ox + BOARD_W, oy + BOARD_H).buffer(CUT_R, quad_segs=4)
     pts = list(p.exterior.coords)[:-1]
     # clockwise round the outside (board on the cutter's right: a climb cut with M03)
     if p.exterior.is_ccw:
         pts = pts[::-1]
-    k = min(range(len(pts)), key=lambda i: math.dist(pts[i], (ox + BOARD_W / 2, oy - R)))
+    k = min(range(len(pts)), key=lambda i: math.dist(pts[i], (ox + BOARD_W / 2, oy - CUT_R)))
     pts = pts[k:] + pts[:k]
     return pts + [pts[0]]
 
@@ -444,30 +482,24 @@ def outline_moves(g: G) -> None:
         g.lines.append(f"(BOARD {name}: CUT OUT)")
         loop = outline_loop(ox, oy)
         g.rapid_to(*loop[0])
-        g.plunge(0.2, EM_PLUNGE * 4)
+        g.plunge(0.2, CUT_PLUNGE * 4)
         z = 0.0
         while z > -EM_DEPTH:
-            z = max(z - EM_STEPDOWN, -EM_DEPTH)
-            g.plunge(z, EM_PLUNGE)
+            z = max(z - CUT_STEPDOWN, -EM_DEPTH)
+            g.plunge(z, CUT_PLUNGE)
             first = True
             for x, y in loop[1:]:
-                g.line_to(x, y, EM_FEED if first else None)
+                g.line_to(x, y, CUT_FEED if first else None)
                 first = False
         g.lift()
 
 
 NOTE_ISO = f"ISOLATION: ONE PASS ROUND EVERY COPPER AREA, Z-{f(ISO_DEPTH)}, F{ISO_FEED}"
-NOTE_DRILL = f"HOLES TO Z-{f(EM_DEPTH)}: 1.0 PECKED, JD 1.4 AND FIXING {f(FIX_HOLE_D)} HELICAL"
-NOTE_CUT = f"CUT-OUT: OUTSIDE EACH 70 X 50 BOARD, {f(EM_STEPDOWN)} PER PASS TO Z-{f(EM_DEPTH)}, NO TABS"
-
-
-def gcode_all() -> str:
-    g = G("STAIR TREE CONTROLLER PCB - WHOLE JOB, 6 BOARDS, ONE TOOL", [NOTE_ISO, NOTE_DRILL, NOTE_CUT,
-                                                                       "TOUCH OFF Z ON THE COPPER"])
-    isolation_moves(g)
-    drill_moves(g)
-    outline_moves(g)
-    return g.end()
+NOTE_DRILL = (f"EVERY HOLE DRILLED 1.0 TO Z-{f(DR_DEPTH)} IN PECKS OF {f(DR_PECK)}, F{DR_FEED}: "
+              f"THE 1.0 HOLES, AND PILOTS FOR JD 1.4 AND THE FIXING HOLES {f(FIX_HOLE_D)}")
+NOTE_BORE = f"JD 1.4 AND FIXING {f(FIX_HOLE_D)} OPENED OUT FROM THE DRILLED PILOTS, HELICAL TO Z-{f(EM_DEPTH)}"
+NOTE_CUT = f"CUT-OUT: OUTSIDE EACH 70 X 50 BOARD, {f(CUT_STEPDOWN)} PER PASS TO Z-{f(EM_DEPTH)}, F{CUT_FEED}, NO TABS"
+TOUCH = "TOUCH OFF Z ON THE COPPER WITH THIS TOOL IN; X0 Y0 STAYS"
 
 
 def gcode_isolation() -> str:
@@ -477,15 +509,34 @@ def gcode_isolation() -> str:
 
 
 def gcode_drill() -> str:
-    g = G("STAIR TREE CONTROLLER PCB - 2 HOLES, 6 BOARDS", [NOTE_DRILL])
+    g = G("STAIR TREE CONTROLLER PCB - 2 HOLES, 6 BOARDS, TWIST DRILL", [NOTE_DRILL, TOUCH], tool=DRILL, rpm=DR_RPM)
     drill_moves(g)
     return g.end()
 
 
+def gcode_bore() -> str:
+    g = G("STAIR TREE CONTROLLER PCB - 3 JD AND FIXING HOLES, 6 BOARDS", [NOTE_BORE, "AFTER 2: THE PILOTS MUST BE DRILLED", TOUCH])
+    bore_moves(g)
+    return g.end()
+
+
 def gcode_outline() -> str:
-    g = G("STAIR TREE CONTROLLER PCB - 3 CUT OUT, 6 BOARDS", [NOTE_CUT])
+    g = G("STAIR TREE CONTROLLER PCB - 4 CUT OUT, 6 BOARDS, 2MM END MILL", [NOTE_CUT, TOUCH], tool=CUT_TOOL)
     outline_moves(g)
     return g.end()
+
+
+JOB = ("cam/1_isolation_1mm.nc", "cam/2_drill_1mm_twist.nc", "cam/3_bore_1mm.nc", "cam/4_outline_2mm.nc")
+
+
+def gcode_job() -> dict[str, str]:
+    """The job, one file per tool change, in the order they run."""
+    return dict(zip(JOB, (gcode_isolation(), gcode_drill(), gcode_bore(), gcode_outline())))
+
+
+def gcode_all() -> str:
+    """The four job files back to back: what the checks re-read (not a file to run: Z is re-zeroed at each tool change)."""
+    return "".join(gcode_job().values())
 
 
 # ---- clearing the other side's copper (Rob's clad is double-sided): run FIRST, plain side up ----
@@ -534,7 +585,7 @@ def gcode_face() -> str:
 
 def gcode_frame() -> str:
     w, h = panel_size()
-    m = EM_D  # the cut-out reaches 1mm past the panel
+    m = CUT_D  # the cut-out reaches 2mm past the panel
     g = G("STAIR TREE CONTROLLER PCB - 0 AIR FRAME (SPINDLE OFF)", [
         f"TRACES THE AREA THE JOB CUTS ({f(w + 2 * m)} X {f(h + 2 * m)}) 5MM ABOVE THE SHEET",
         "CHECK IT STAYS ON THE COPPER CLAD AND CLEAR OF THE TAPE EDGES"], spindle=False)
@@ -662,9 +713,12 @@ def checks(cu: dict, job: str, width: float = EM_D, iso_job: str | None = None) 
     ox, oy = panel_offsets()[0][1:]
     board_a = box(ox, oy, ox + BOARD_W, oy + BOARD_H)
     # the isolation part of the job (the helical bores pass through the same depths on their way down)
-    iso_part = iso_job if iso_job is not None else job.split("HOLES)")[0]
+    iso_part = iso_job if iso_job is not None else job.split("(BOARD A: HOLES")[0]
     iso = simulate(iso_part, width, zmin=-ISO_DEPTH - 0.01)
-    holes = simulate(job, width, zmax=-ISO_DEPTH - 0.01)        # moves deeper: holes and the cut-out
+    # moves deeper: holes (the 1mm tools) and the cut-out (the 2mm end mill, scaled with `width`)
+    before_cut, cut_part = job.split("(BOARD A: CUT OUT)", 1) if "(BOARD A: CUT OUT)" in job else (job, "")
+    holes = unary_union([simulate(before_cut, width, zmax=-ISO_DEPTH - 0.01),
+                         simulate("(BOARD A: CUT OUT)" + cut_part, width * CUT_D / EM_D, zmax=-ISO_DEPTH - 0.01)])
     left = mirror(board_a.difference(iso).difference(holes))
     pieces = components(left)
     piece_nets: dict[int, set] = {}
@@ -859,16 +913,14 @@ def stats(text: str) -> tuple[float, float]:
 
 def write() -> tuple[list[str], list[str]]:
     cu = copper()
-    files = {"cam/tree-pcb-6up-1mm.nc": gcode_all(), "cam/00_clear_back_copper_1mm.nc": gcode_face(),
-             "cam/0_air_frame.nc": gcode_frame(),
-             "cam/1_isolation_1mm.nc": gcode_isolation(), "cam/2_drill_1mm.nc": gcode_drill(),
-             "cam/3_outline_1mm.nc": gcode_outline()}
-    report, fails = checks(cu, files["cam/tree-pcb-6up-1mm.nc"])
+    files = {"cam/00_clear_back_copper_1mm.nc": gcode_face(), "cam/0_air_frame.nc": gcode_frame(), **gcode_job()}
+    job = "".join(files[n] for n in JOB)
+    report, fails = checks(cu, job)
     robust = [face_check(files["cam/00_clear_back_copper_1mm.nc"])]
     if robust[0].startswith("- **FAIL**"):
         fails.append(robust[0])
     for wd in (0.95, 1.05):
-        _, f2 = checks(cu, files["cam/tree-pcb-6up-1mm.nc"], wd)
+        _, f2 = checks(cu, job, wd)
         f2 = [x for x in f2 if x.startswith(("milled copper", "U1.", "J", "R", "C", "M.", "GND pour"))]   # nets only
         robust.append(f"- {'PASS' if not f2 else '**FAIL**'}: the same G-code with a {wd}mm cutter: "
                       + ("same nets, no shorts, no breaks" if not f2 else "; ".join(f2)))
@@ -880,18 +932,20 @@ def write() -> tuple[list[str], list[str]]:
     files["board-copper-side.svg"] = board_svg(cu, False, isolation_loops() + label_paths_cnc())
     files["panel.svg"] = panel_svg(cu)
     times = []
-    for name in ("cam/00_clear_back_copper_1mm.nc", "cam/1_isolation_1mm.nc", "cam/2_drill_1mm.nc",
-                 "cam/3_outline_1mm.nc", "cam/tree-pcb-6up-1mm.nc"):
+    for name in ("cam/00_clear_back_copper_1mm.nc",) + JOB:
         length, minutes = stats(files[name])
         times.append(f"| {name.split('/')[-1]} | {length / 1000:.1f} m | ~{minutes:.0f} min |")
+    length, minutes = stats(job)
+    times.append(f"| 1 to 4 together | {length / 1000:.1f} m | ~{minutes:.0f} min, plus three tool changes |")
     pw, ph = panel_size()
     files["checks.md"] = "\n".join([
         "# Tree controller PCB: checks", "",
         "Generated by tools/gen_pcb.py; don't edit. The first block checks the drawn copper; the rest re-reads "
-        "cam/tree-pcb-6up-1mm.nc, works out the copper and holes it actually leaves on board A, and compares that "
-        "with the netlist.", "", f"One {EM_D:g}mm flat end mill for everything; isolation one pass, {ISO_DEPTH}mm deep.", ""]
+        "cam/1 to 4 in order, works out the copper and holes they actually leave on board A, and compares that "
+        "with the netlist.", "", f"One {EM_D:g}mm flat end mill (isolation one pass, {ISO_DEPTH}mm deep; JD and fixing "
+        f"holes), a {DR_D:g}mm twist drill (the 1.0 holes and the pilots) and a {CUT_D:g}mm end mill (the cut-out).", ""]
         + report + robust + ["", f"Panel {pw:g} x {ph:g}mm ({PANEL_COLS} x {PANEL_ROWS} boards, {PANEL_GAP:g}mm apart); "
-                             f"the cut-out reaches {EM_D:g}mm past it all round.", "",
+                             f"the cut-out reaches {CUT_D:g}mm past it all round.", "",
                              "| File | Cutting | Time (feeds only, rough) |", "|---|---|---|"] + times + [""])
     for stale in (OUT / "cam").glob("*.nc"):
         if f"cam/{stale.name}" not in files:

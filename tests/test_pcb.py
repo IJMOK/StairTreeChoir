@@ -46,10 +46,20 @@ def test_fixings_match_the_box():
     assert (gp.BOARD_W, gp.BOARD_H, gp.HOLE_IN) == (70.0, 50.0, 2.0)  # tree-box params pb_w, pb_h, pb_hole_in
 
 
-def test_one_tool_only():
-    job = gp.gcode_all()
-    assert "M06" not in job and "M6 " not in job
-    assert gp.CLEAR == gp.EM_D == 1.0
+def test_no_tool_changes_inside_a_file():
+    # one tool per file (Z is touched off again after each change); 1mm end mill and drill, 2mm cut-out
+    for text in gp.gcode_job().values():
+        assert "M06" not in text and "M6 " not in text
+    assert gp.CLEAR == gp.EM_D == gp.DR_D == 1.0
+    assert "2MM" in gp.gcode_outline().splitlines()[2]
+
+
+def test_job_order_spares_the_end_mill():
+    # Rob has one 1mm end mill: isolation first, then the drill, the end mill's deep cuts last
+    job = gp.gcode_job()
+    assert list(job) == list(gp.JOB)
+    assert "TWIST DRILL" in job["cam/2_drill_1mm_twist.nc"]
+    assert "TWIST DRILL" not in job["cam/1_isolation_1mm.nc"] + job["cam/3_bore_1mm.nc"] + job["cam/4_outline_2mm.nc"]
 
 
 def test_milled_copper_matches_the_netlist():
@@ -63,7 +73,7 @@ def test_back_copper_face_covers_the_job_after_the_flip():
 
 
 def test_no_nested_comments():
-    for text in (gp.gcode_all(), gp.gcode_face(), gp.gcode_frame()):
+    for text in (*gp.gcode_job().values(), gp.gcode_face(), gp.gcode_frame()):
         for line in text.splitlines():
             if "(" in line:
                 inner = line[line.index("(") + 1:line.rindex(")")]

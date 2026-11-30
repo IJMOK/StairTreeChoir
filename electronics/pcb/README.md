@@ -1,6 +1,6 @@
-# Milled tree controller PCB (6-up, PrintNC, one 1mm end mill)
+# Milled tree controller PCB (6-up, PrintNC: a 1mm end mill, a 1mm drill, a 2mm end mill)
 
-The protoboard circuit on single-sided 1.2mm FR4 for the last five trees, plus one spare. The whole job is one 1.0mm flat end mill and one file: one isolation pass round every copper area, then the holes, then the cut-out.
+The protoboard circuit on single-sided 1.5mm FR4 for the last five trees, plus one spare. The copper is cut with one 1.0mm flat end mill, in one isolation pass round every copper area. There's only one of those end mills, so a 1.0mm twist drill does the small holes, and the job runs in the order that risks the end mill least: isolation first while it's sharp, then the drill, then the 1mm end mill opens out JD and the fixing holes, and a 2mm end mill, which won't snap at 1.8 deep, cuts the boards out.
 
 **What stays the same as the protoboard:**
 - the 70 × 50 outline;
@@ -10,7 +10,7 @@ The protoboard circuit on single-sided 1.2mm FR4 for the last five trees, plus o
 **What changes:**
 - **Pads.** A 1mm cutter needs 1mm between nets, so pads on 2.54 pitch are 1.5mm wide ovals.
 - **Small parts move.** R1, R2, C1, C2 and JD sit where the tracks fit (see the assembly drawing).
-- **Thinner board.** It's 0.4mm thinner than the protoboard, so everything sits 0.4mm further from the cover.
+- **Thinner board.** It's 1.5mm, 0.1mm thinner than the protoboard, so everything sits 0.1mm further from the cover.
 
 Everything in this folder comes from `tools/gen_pcb.py` (`make all`, or `python -m tools.gen_pcb`). Change the generator, not the files.
 
@@ -21,9 +21,11 @@ Everything in this folder comes from `tools/gen_pcb.py` (`make all`, or `python 
 | File | What |
 |---|---|
 | `cam/00_clear_back_copper_1mm.nc` | **Double-sided clad only, run first, other side up.** Skims the copper off 152 × 166 (the job's footprint + 3mm), 0.12 deep (~40 min) |
-| **`cam/tree-pcb-6up-1mm.nc`** | **The whole job:** isolation and label (all 6 boards), then holes, then cut-out (~70 min) |
-| `cam/0_air_frame.nc` | Spindle off. Traces the job's footprint (146 × 160) 5mm above the sheet, so you can check it sits on the copper clad |
-| `cam/1_isolation_1mm.nc`, `2_drill_1mm.nc`, `3_outline_1mm.nc` | The same job in three parts, to re-run one step (~25, ~30 and ~15 min) |
+| `cam/0_air_frame.nc` | Spindle off. Traces the job's footprint (148 × 162) 5mm above the sheet, so you can check it sits on the copper clad |
+| **`cam/1_isolation_1mm.nc`** | **End mill.** Isolation and label, all 6 boards (~24 min) |
+| **`cam/2_drill_1mm_twist.nc`** | **1mm twist drill.** Every 1.0 hole, plus a 1.0 pilot in each JD and fixing hole; pecks of 0.5 to 2.1 deep (~15 min) |
+| **`cam/3_bore_1mm.nc`** | **End mill.** Opens the pilots out to JD 1.4 and the fixing holes 2.2 (~7 min) |
+| **`cam/4_outline_2mm.nc`** | **2mm end mill.** Cuts the 6 boards out (~7 min) |
 | `board-component-side.svg` | **Assembly drawing:** where every part goes (component side, antenna end left) |
 | `board-copper-side.svg` | The copper as milled, with the cutter's centre lines |
 | `panel.svg` | The panel as it sits on the machine, with X0 Y0 marked |
@@ -32,9 +34,11 @@ Everything in this folder comes from `tools/gen_pcb.py` (`make all`, or `python 
 
 ## What you need
 
-- FR4, 1.2mm, at least **150 × 165**. Double-sided is fine: clear the other side first (step 1). The panel is 144 × 158 (2 across, 3 up, 4mm between boards); the cut-out reaches 1mm past it.
+- FR4, 1.5mm, at least **150 × 165**. Double-sided is fine: clear the other side first (step 1). The panel is 144 × 158 (2 across, 3 up, 4mm between boards); the cut-out reaches 2mm past it.
 - Double-sided tape under the whole sheet, or at least under every board. The boards are cut free with no tabs.
 - A 1.0mm flat 2-flute carbide end mill. A sharp one: a worn cutter tears the copper instead of cutting it.
+- A 2.0mm flat 2-flute carbide end mill for the cut-out.
+- 1.0mm twist drills (HSS or carbide) and a collet that holds one. There are 420 holes in FR4, which is abrasive, so have a spare.
 - Dust extraction and a mask. FR4 dust is glass fibre.
 
 ## On the PrintNC
@@ -48,25 +52,29 @@ Everything in this folder comes from `tools/gen_pcb.py` (`make all`, or `python 
 2. Tape the sheet down square to X and Y, milling copper up, and roll it flat.
 3. **X0 Y0** = the bottom-left corner of the panel. Put it about 2mm in from the sheet's bottom-left corner (after a flip, the corner you zeroed the facing on). **Z0** = the top of the copper. The copper conducts, so a probe clip on the sheet works.
 4. Run `0_air_frame.nc` and watch that the frame stays on the sheet.
-5. Run `tree-pcb-6up-1mm.nc`. It does board A's isolation first, at the bottom left. **Feed-hold after board A** and check:
+5. Run `1_isolation_1mm.nc` (end mill). It does board A first, at the bottom left. **Feed-hold after board A** and check:
    - every groove is cut through to dull FR4 all the way round;
    - with a meter, neighbouring ESP32 pads aren't joined, and 5V (the track round the edge) isn't joined to the GND pour.
-6. Lift the boards off the tape. Deburr, then clean the copper with a Scotch-Brite pad and IPA. Flux or tin it straight away.
+6. **Change to the 1mm twist drill.** Leave X0 Y0 alone; touch off Z0 on the copper again. Run `2_drill_1mm_twist.nc`.
+7. **Back to the 1mm end mill**, touch off Z0 again, and run `3_bore_1mm.nc`.
+8. **Change to the 2mm end mill**, touch off Z0 again, and run `4_outline_2mm.nc`.
+9. Lift the boards off the tape. Deburr, then clean the copper with a Scotch-Brite pad and IPA. Flux or tin it straight away.
 
 **Depth.** The isolation cuts 0.2 deep. A flat cutter cuts the same width at any depth, so a sheet up to about 0.15 lower than Z0 still gets cut through. The design also holds with a 0.95 or 1.05 cutter (checked, below).
 
 The back-copper facing reaches 3mm past the job all round, so re-zeroing by eye after the flip is close enough.
 
-**G-code:** the same plain subset as your NX tread job, which ran on this machine: `%` wrapper, G21 G90 G17, G0/G1, G2 with I/J for the helical holes, M3 S18000/M5, M30. There's no M6, G43, G28 or canned cycles. `G04 P3` waits for the spindle: 3 seconds on LinuxCNC and grbl, but on Mach3 that P may mean milliseconds.
+**G-code:** the same plain subset as your NX tread job, which ran on this machine: `%` wrapper, G21 G90 G17, G0/G1, G2 with I/J for the helical holes, M3 S18000 (S10000 for the drill)/M5, M30. One tool per file, so there's no M6, G43, G28 or canned cycles. `G04 P3` waits for the spindle: 3 seconds on LinuxCNC and grbl, but on Mach3 that P may mean milliseconds.
 
 | Step | Spindle | Feed | Plunge | Depth |
 |---|---|---|---|---|
 | Clearing the other side | 18,000 | 800 | 60 | 0.12, raster 0.8 apart |
 | Isolation and label | 18,000 | 350 | 60 | 0.2, one pass |
-| Holes | 18,000 | 150 (helix) | 60 (pecks of 0.75) | 1.5 (1.2 board + 0.3 into the tape) |
-| Cut-out | 18,000 | 300 | 60 | 0.5 per pass, 3 passes to 1.5 |
+| 1.0 holes and pilots (twist drill) | 10,000 | | 100 (pecks of 0.5, out to 0.3 above the copper between) | 2.1 (1.5 board + 0.3 into the tape + 0.3 for the drill's point) |
+| JD and fixing holes (end mill) | 18,000 | 150 (helix from the pilot) | 120 | 1.8 (1.5 board + 0.3 into the tape) |
+| Cut-out (2mm end mill) | 18,000 | 450 | 60 | 1.0 per pass, 2 passes to 1.8 |
 
-The cut-out is in three depths because a single 1.5 deep pass is three times the cutter's diameter, and that's how 1mm cutters snap. For one pass, set `EM_STEPDOWN = 1.5` in `tools/gen_pcb.py`, rerun, and slow `EM_FEED`. Every feed is a constant at the top of that file.
+The cut-out takes two depths of half the 2mm cutter's diameter each. `CUT_STEPDOWN` and `CUT_FEED` in `tools/gen_pcb.py` change it. Every feed is a constant at the top of that file.
 
 ## The board
 
@@ -98,7 +106,7 @@ Use **board-component-side.svg** for where the parts go; R1, R2, C1, C2 and JD h
 - the rings;
 - one GND pour.
 
-Then it **re-reads the whole-job G-code**. It sweeps the 1mm cutter along every move, works out the copper and holes actually left on board A, and confirms:
+Then it **re-reads the job's G-code** (files 1 to 4 in order). It sweeps each tool along its moves, works out the copper and holes actually left on board A, and confirms:
 - every net is one piece;
 - no piece joins two nets;
 - no floating scraps;
@@ -106,7 +114,7 @@ Then it **re-reads the whole-job G-code**. It sweeps the 1mm cutter along every 
 - every hole is the right size;
 - the board cuts out at 70.00 × 50.00 with the fixing holes 2.0 in.
 
-The same G-code checked as if cut by a 0.95 or a 1.05 cutter keeps every net and adds no shorts. `tests/test_pcb.py` checks that the circuit is the protoboard's, that the ESP32, U1 and Mini560 are in their protoboard holes, and that the job uses one tool.
+The same G-code checked as if cut by a 0.95 or a 1.05 cutter keeps every net and adds no shorts. `tests/test_pcb.py` checks that the circuit is the protoboard's, that the ESP32, U1 and Mini560 are in their protoboard holes, that no file changes tool, and that the job runs isolation first and the drill before the end mill's deep cuts.
 
 ## Still to check on the real parts
 
