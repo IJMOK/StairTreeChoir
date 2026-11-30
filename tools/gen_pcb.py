@@ -8,12 +8,13 @@ holes, and the 2mm cut-out.
   python -m tools.gen_pcb          (make all runs it too)
 
 writes electronics/pcb/:
-  cam/00_clear_back_copper_1mm.nc  double-sided clad only, run first: skims the component side's copper
   cam/0_air_frame.nc          spindle off, traces the job's footprint 5mm above the sheet (placement check)
   cam/1_isolation_1mm.nc      end mill: one pass round every copper area, and the label
   cam/2_drill_1mm_twist.nc    twist drill: every 1.0 hole, plus 1.0 pilots for JD and the fixing holes
   cam/3_bore_1mm.nc           end mill: opens the pilots out to JD 1.4 and the fixing holes 2.2
   cam/4_outline_2mm.nc        2mm end mill: cuts the 6 boards out, no tabs (the tape holds them)
+  cam/5_clear_component_copper_6mm.nc  double-sided clad only, last: 6mm end mill skims the component
+                              side's copper off one cut-out board at a time, placed by eye
   gerber/                     the board as Gerber + Excellon, for a viewer or other CAM
   board-*.svg, panel.svg      drawings; checks.md: the design and the G-code checked against the netlist
 
@@ -539,46 +540,47 @@ def gcode_all() -> str:
     return "".join(gcode_job().values())
 
 
-# ---- clearing the other side's copper (Rob's clad is double-sided): run FIRST, plain side up ----
-FACE_DEPTH = 0.12        # 35um copper + enough for a sheet that isn't dead flat
-FACE_STEP = 0.8          # between raster lines (80% of the cutter)
-FACE_FEED = 800          # a 0.12 skim, so faster than the slotting cuts
-FACE_MARGIN = 3.0        # past the job's footprint all round, to absorb re-zeroing after the flip
+# ---- clearing the component side's copper (Rob's clad is double-sided): run LAST, one cut-out board
+# at a time, component side up, with a 6mm end mill (Rob, 30 Nov 2026). Z0 on that board's top; X0 Y0
+# at its bottom-left corner by eye: the face runs FACE_OVER past every edge, so sloppy placement and a
+# few degrees of twist are still covered, and the cutter plunges in the air off the board.
+FACE_D = 6.0
+FACE_DEPTH = 0.12        # 35um copper + enough for a board that isn't dead flat
+FACE_STEP = 4.5          # between raster lines (75% of the cutter)
+FACE_FEED = 1200         # a 0.12 skim
+FACE_PLUNGE = 300        # in the air, off the board
+FACE_OVER = 10.0         # past the board's edges all round
+FACE_TOOL = f"{FACE_D:g}MM FLAT END MILL"
 
 
 def face_rect() -> tuple[float, float, float, float]:
-    """The area faced, in the facing program's own frame: X0 Y0 = the sheet's bottom-RIGHT corner
-    (2mm in), so after flipping the sheet left-to-right it lands on the main job's footprint, which is
-    zeroed at the bottom-LEFT corner (2mm in)."""
-    w, h = panel_size()
-    m = EM_D + FACE_MARGIN
-    return -(w + m), -m, m, h + m          # x0, y0, x1, y1
+    """The area faced: the board, FACE_OVER past it all round (X0 Y0 = its bottom-left corner)."""
+    return -FACE_OVER, -FACE_OVER, BOARD_W + FACE_OVER, BOARD_H + FACE_OVER
 
 
 def gcode_face() -> str:
     x0, y0, x1, y1 = face_rect()
-    g = G("STAIR TREE CONTROLLER PCB - 00 CLEAR THE OTHER SIDE'S COPPER (RUN FIRST)", [
-        "PLAIN (COMPONENT) SIDE UP. ZERO: X0 Y0 = SHEET BOTTOM-RIGHT CORNER, 2MM IN; Z0 = TOP OF THAT COPPER",
-        f"FACES {f(x1 - x0)} X {f(y1 - y0)} TO THE LEFT OF AND ABOVE X0 Y0, Z-{f(FACE_DEPTH)}, LINES {f(FACE_STEP)} APART",
-        "THEN FLIP THE SHEET LEFT-TO-RIGHT (BOTTOM EDGE STAYS AT THE BOTTOM), RE-TAPE COPPER UP,",
-        "AND ZERO THE MAIN JOB AT THE SAME CORNER, NOW BOTTOM-LEFT, 2MM IN"])
-    g.lines[g.lines.index("(ZERO: X0 Y0 = PANEL BOTTOM-LEFT CORNER, Z0 = TOP OF THE COPPER)")] =         "(ZERO FOR THIS FILE ONLY: SEE ABOVE)"
-    xs, x, left = [], x0 + R, True
-    while x < x1 - R + 1e-6:
-        xs.append(x)
-        x += FACE_STEP
-    if xs[-1] < x1 - R - 1e-6:
-        xs.append(x1 - R)                    # last line on the far edge
-    g.rapid_to(xs[0], y0 + R)
-    g.plunge(-FACE_DEPTH, ISO_PLUNGE)
-    for i, x in enumerate(xs):
+    r = FACE_D / 2
+    g = G("STAIR TREE CONTROLLER PCB - 5 CLEAR THE COMPONENT SIDE'S COPPER, ONE BOARD (RUN LAST)", [
+        "DOUBLE-SIDED CLAD ONLY. AFTER THE CUT-OUT: ONE BOARD AT A TIME, COMPONENT SIDE UP, TAPED DOWN",
+        f"ZERO: X0 Y0 = THE BOARD'S BOTTOM-LEFT CORNER, BY EYE, WITHIN {f(FACE_OVER - r)}MM; Z0 = TOP OF THAT BOARD",
+        f"FACES {f(x1 - x0)} X {f(y1 - y0)}: THE BOARD + {f(FACE_OVER)} ALL ROUND, Z-{f(FACE_DEPTH)}, "
+        f"LINES {f(FACE_STEP)} APART, F{FACE_FEED}"], tool=FACE_TOOL)
+    g.lines[g.lines.index("(ZERO: X0 Y0 = PANEL BOTTOM-LEFT CORNER, Z0 = TOP OF THE COPPER)")] = "(ZERO FOR THIS FILE: SEE ABOVE)"
+    ys, y, right = [], y0 + r, True
+    while y < y1 - r + 1e-6:
+        ys.append(y)
+        y += FACE_STEP
+    if ys[-1] < y1 - r - 1e-6:
+        ys.append(y1 - r)                    # last line on the far edge
+    # line ends run to the area's edge (the cutter a radius past it, in the air), so no scallops at the ends
+    g.rapid_to(x0, ys[0])                   # off the board's corner, so the plunge is in the air
+    g.plunge(-FACE_DEPTH, FACE_PLUNGE)
+    for i, y in enumerate(ys):              # lines along the board's long side
         if i:
-            g.line_to(x, g.y, FACE_FEED)
-        g.line_to(x, (y1 - R) if left else (y0 + R), FACE_FEED if i == 0 else None)
-        left = not left
-    # finish round the edge so the border is clean
-    for x, y in ((x1 - R, y1 - R), (x0 + R, y1 - R), (x0 + R, y0 + R), (x1 - R, y0 + R)):
-        g.line_to(x, y)
+            g.line_to(g.x, y, FACE_FEED)
+        g.line_to(x1 if right else x0, y, FACE_FEED if i == 0 else None)
+        right = not right
     g.lift()
     return g.end()
 
@@ -658,17 +660,13 @@ def simulate(text: str, width: float, zmax: float = 0.0, zmin: float = -99.0):
 
 
 def face_check(text: str) -> str:
-    """The faced area, flipped onto the main job's frame, covers every board with the margin to spare."""
-    cut = simulate(text, EM_D)
-    flipped = affinity.scale(cut, xfact=-1, yfact=1, origin=(0, 0))
-    w, h = panel_size()
-    need = box(-EM_D, -EM_D, w + EM_D, h + EM_D)
-    missed = need.difference(flipped).area
-    spare = min(need.exterior.distance(Point(xy)) for xy in flipped.exterior.coords) if isinstance(flipped, Polygon) else 0
-    ok = missed < 1e-3 and isinstance(flipped, Polygon) and not flipped.interiors
-    return (f"- {'PASS' if ok else '**FAIL**'}: the back-copper face, flipped onto the job, clears the whole "
-            f"{f(w + 2 * EM_D)} x {f(h + 2 * EM_D)} footprint with no uncut strips ({missed:.4f}mm2 missed, "
-            f"~{spare:.1f}mm spare round it for re-zeroing)")
+    """The 6mm face covers everything within FACE_OVER of the board (it's placed by eye)."""
+    cut = simulate(text, FACE_D)
+    need = box(0, 0, BOARD_W, BOARD_H).buffer(FACE_OVER, quad_segs=16)
+    missed = need.difference(cut).area
+    ok = missed < 1e-3
+    return (f"- {'PASS' if ok else '**FAIL**'}: the component-side face clears everything within {f(FACE_OVER)}mm of a "
+            f"{f(BOARD_W)} x {f(BOARD_H)} board ({missed:.4f}mm2 missed), so it can be placed by eye")
 
 
 def components(g) -> list[Polygon]:
@@ -913,10 +911,10 @@ def stats(text: str) -> tuple[float, float]:
 
 def write() -> tuple[list[str], list[str]]:
     cu = copper()
-    files = {"cam/00_clear_back_copper_1mm.nc": gcode_face(), "cam/0_air_frame.nc": gcode_frame(), **gcode_job()}
+    files = {"cam/5_clear_component_copper_6mm.nc": gcode_face(), "cam/0_air_frame.nc": gcode_frame(), **gcode_job()}
     job = "".join(files[n] for n in JOB)
     report, fails = checks(cu, job)
-    robust = [face_check(files["cam/00_clear_back_copper_1mm.nc"])]
+    robust = [face_check(files["cam/5_clear_component_copper_6mm.nc"])]
     if robust[0].startswith("- **FAIL**"):
         fails.append(robust[0])
     for wd in (0.95, 1.05):
@@ -932,11 +930,13 @@ def write() -> tuple[list[str], list[str]]:
     files["board-copper-side.svg"] = board_svg(cu, False, isolation_loops() + label_paths_cnc())
     files["panel.svg"] = panel_svg(cu)
     times = []
-    for name in ("cam/00_clear_back_copper_1mm.nc",) + JOB:
+    for name in JOB:
         length, minutes = stats(files[name])
         times.append(f"| {name.split('/')[-1]} | {length / 1000:.1f} m | ~{minutes:.0f} min |")
     length, minutes = stats(job)
     times.append(f"| 1 to 4 together | {length / 1000:.1f} m | ~{minutes:.0f} min, plus three tool changes |")
+    length, minutes = stats(files["cam/5_clear_component_copper_6mm.nc"])
+    times.append(f"| 5_clear_component_copper_6mm.nc | {length / 1000:.1f} m | ~{minutes:.0f} min a board, {PANEL_COLS * PANEL_ROWS} boards |")
     pw, ph = panel_size()
     files["checks.md"] = "\n".join([
         "# Tree controller PCB: checks", "",

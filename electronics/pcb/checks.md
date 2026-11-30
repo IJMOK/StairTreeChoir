@@ -23,7 +23,7 @@ One 1mm flat end mill (isolation one pass, 0.2mm deep; JD and fixing holes), a 1
 - PASS: fixing holes drilled at 2.20, 2.20, 2.20, 2.20 (want 2.2), centres 2.0 in from both edges
 - PASS: board A cuts out at 70.00 x 50.00 (want 70 x 50)
 - PASS: 6 boards in the job
-- PASS: the back-copper face, flipped onto the job, clears the whole 146 x 160 footprint with no uncut strips (0.0000mm2 missed, ~3.0mm spare round it for re-zeroing)
+- PASS: the component-side face clears everything within 10mm of a 70 x 50 board (0.0000mm2 missed), so it can be placed by eye
 - PASS: the same G-code with a 0.95mm cutter: same nets, no shorts, no breaks
 - PASS: the same G-code with a 1.05mm cutter: same nets, no shorts, no breaks
 
@@ -31,9 +31,9 @@ Panel 144 x 158mm (2 x 3 boards, 4mm apart); the cut-out reaches 2mm past it all
 
 | File | Cutting | Time (feeds only, rough) |
 |---|---|---|
-| 00_clear_back_copper_1mm.nc | 32.1 m | ~40 min |
 | 1_isolation_1mm.nc | 6.4 m | ~24 min |
 | 2_drill_1mm_twist.nc | 1.3 m | ~15 min |
 | 3_bore_1mm.nc | 1.0 m | ~7 min |
 | 4_outline_2mm.nc | 3.0 m | ~7 min |
 | 1 to 4 together | 11.7 m | ~54 min, plus three tool changes |
+| 5_clear_component_copper_6mm.nc | 1.5 m | ~1 min a board, 6 boards |

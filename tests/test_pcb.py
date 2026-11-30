@@ -68,7 +68,7 @@ def test_milled_copper_matches_the_netlist():
     assert not fails, "\n".join(report)
 
 
-def test_back_copper_face_covers_the_job_after_the_flip():
+def test_component_side_face_covers_a_board_placed_by_eye():
     assert gp.face_check(gp.gcode_face()).startswith("- PASS")
 
 
