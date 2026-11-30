@@ -14,12 +14,13 @@ The protoboard circuit on single-sided 1.2mm FR4 for the last five trees, plus o
 
 Everything in this folder comes from `tools/gen_pcb.py` (`make all`, or `python -m tools.gen_pcb`). Change the generator, not the files.
 
-> **Single-sided clad only.** The holes aren't plated and the parts sit on the plain side. If the sheet has copper on both sides, that copper joins every pin together. Remove it first, or use single-sided board.
+> **Double-sided clad: clear the component side first.** The holes aren't plated and the parts sit on the plain side, so copper left there would join every pin together. `cam/00_clear_back_copper_1mm.nc` skims it off the whole panel area with the same 1mm bit, before the main job (step 1 below). Single-sided board skips that step.
 
 ## Files
 
 | File | What |
 |---|---|
+| `cam/00_clear_back_copper_1mm.nc` | **Double-sided clad only, run first, other side up.** Skims the copper off 152 × 166 (the job's footprint + 3mm), 0.12 deep (~40 min) |
 | **`cam/tree-pcb-6up-1mm.nc`** | **The whole job:** isolation and label (all 6 boards), then holes, then cut-out (~70 min) |
 | `cam/0_air_frame.nc` | Spindle off. Traces the job's footprint (146 × 160) 5mm above the sheet, so you can check it sits on the copper clad |
 | `cam/1_isolation_1mm.nc`, `2_drill_1mm.nc`, `3_outline_1mm.nc` | The same job in three parts, to re-run one step (~25, ~30 and ~15 min) |
@@ -31,27 +32,36 @@ Everything in this folder comes from `tools/gen_pcb.py` (`make all`, or `python 
 
 ## What you need
 
-- Single-sided FR4, 1.2mm, at least **150 × 165**. The panel is 144 × 158 (2 across, 3 up, 4mm between boards); the cut-out reaches 1mm past it.
+- FR4, 1.2mm, at least **150 × 165**. Double-sided is fine: clear the other side first (step 1). The panel is 144 × 158 (2 across, 3 up, 4mm between boards); the cut-out reaches 1mm past it.
 - Double-sided tape under the whole sheet, or at least under every board. The boards are cut free with no tabs.
 - A 1.0mm flat 2-flute carbide end mill. A sharp one: a worn cutter tears the copper instead of cutting it.
 - Dust extraction and a mask. FR4 dust is glass fibre.
 
 ## On the PrintNC
 
-1. Tape the sheet down square to X and Y, copper up, and roll it flat.
-2. **X0 Y0** = the bottom-left corner of the panel. Put it about 2mm in from the sheet's bottom-left corner. **Z0** = the top of the copper. The copper conducts, so a probe clip on the sheet works.
-3. Run `0_air_frame.nc` and watch that the frame stays on the sheet.
-4. Run `tree-pcb-6up-1mm.nc`. It does board A's isolation first, at the bottom left. **Feed-hold after board A** and check:
+1. **Double-sided clad: clear the side the parts go on.**
+   - Tape the sheet down with that side up, square to X and Y.
+   - Zero **X0 Y0 at the sheet's bottom-RIGHT corner, 2mm in** from the right and bottom edges, and Z0 on that copper.
+   - Run `00_clear_back_copper_1mm.nc`. It faces to the left of and above that corner, 3mm past where the boards will be.
+   - Check there's no copper left anywhere in the faced area: no shiny streaks, and a meter shows open circuit across it. If the sheet sat low somewhere, lower Z0 by 0.05 and run it again.
+   - Lift the sheet and **flip it left-to-right**, so the bottom edge stays at the bottom. The corner you zeroed on is now bottom-left.
+2. Tape the sheet down square to X and Y, milling copper up, and roll it flat.
+3. **X0 Y0** = the bottom-left corner of the panel. Put it about 2mm in from the sheet's bottom-left corner (after a flip, the corner you zeroed the facing on). **Z0** = the top of the copper. The copper conducts, so a probe clip on the sheet works.
+4. Run `0_air_frame.nc` and watch that the frame stays on the sheet.
+5. Run `tree-pcb-6up-1mm.nc`. It does board A's isolation first, at the bottom left. **Feed-hold after board A** and check:
    - every groove is cut through to dull FR4 all the way round;
    - with a meter, neighbouring ESP32 pads aren't joined, and 5V (the track round the edge) isn't joined to the GND pour.
-5. Lift the boards off the tape. Deburr, then clean the copper with a Scotch-Brite pad and IPA. Flux or tin it straight away.
+6. Lift the boards off the tape. Deburr, then clean the copper with a Scotch-Brite pad and IPA. Flux or tin it straight away.
 
 **Depth.** The isolation cuts 0.2 deep. A flat cutter cuts the same width at any depth, so a sheet up to about 0.15 lower than Z0 still gets cut through. The design also holds with a 0.95 or 1.05 cutter (checked, below).
+
+The back-copper facing reaches 3mm past the job all round, so re-zeroing by eye after the flip is close enough.
 
 **G-code:** the same plain subset as your NX tread job, which ran on this machine: `%` wrapper, G21 G90 G17, G0/G1, G2 with I/J for the helical holes, M3 S18000/M5, M30. There's no M6, G43, G28 or canned cycles. `G04 P3` waits for the spindle: 3 seconds on LinuxCNC and grbl, but on Mach3 that P may mean milliseconds.
 
 | Step | Spindle | Feed | Plunge | Depth |
 |---|---|---|---|---|
+| Clearing the other side | 18,000 | 800 | 60 | 0.12, raster 0.8 apart |
 | Isolation and label | 18,000 | 350 | 60 | 0.2, one pass |
 | Holes | 18,000 | 150 (helix) | 60 (pecks of 0.75) | 1.5 (1.2 board + 0.3 into the tape) |
 | Cut-out | 18,000 | 300 | 60 | 0.5 per pass, 3 passes to 1.5 |

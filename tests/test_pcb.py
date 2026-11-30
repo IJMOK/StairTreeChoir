@@ -56,3 +56,15 @@ def test_milled_copper_matches_the_netlist():
     cu = gp.copper()
     report, fails = gp.checks(cu, gp.gcode_all())
     assert not fails, "\n".join(report)
+
+
+def test_back_copper_face_covers_the_job_after_the_flip():
+    assert gp.face_check(gp.gcode_face()).startswith("- PASS")
+
+
+def test_no_nested_comments():
+    for text in (gp.gcode_all(), gp.gcode_face(), gp.gcode_frame()):
+        for line in text.splitlines():
+            if "(" in line:
+                inner = line[line.index("(") + 1:line.rindex(")")]
+                assert "(" not in inner and ")" not in inner, line
