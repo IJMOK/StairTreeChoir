@@ -31,10 +31,10 @@ PSU: LRS-150-12, 10.9A of 12.5A (87%). The router is on the PSU (2A fuse).
 
 | Slot | Tree | IP | Fuse | Run | Flex | Drop | At the tree |
 |---|---|---|---|---|---|---|---|
-| 1 | 7 (stairtree-07) | 192.168.8.107 | 3A | 5m | 0.75mm² | 0.49V | 11.5V |
-| 2 | 8 (stairtree-08) | 192.168.8.108 | 3A | 5m | 0.75mm² | 0.49V | 11.5V |
-| 3 | 9 (stairtree-09) | 192.168.8.109 | 3A | 5m | 0.75mm² | 0.49V | 11.5V |
-| 4 | 10 (stairtree-10) | 192.168.8.110 | 3A | 5m | 0.75mm² | 0.49V | 11.5V |
+| 1 | 7 (stairtree-07) | 192.168.0.227 | 3A | 5m | 0.75mm² | 0.49V | 11.5V |
+| 2 | 8 (stairtree-08) | 192.168.0.228 | 3A | 5m | 0.75mm² | 0.49V | 11.5V |
+| 3 | 9 (stairtree-09) | 192.168.0.229 | 3A | 5m | 0.75mm² | 0.49V | 11.5V |
+| 4 | 10 (stairtree-10) | 192.168.0.230 | 3A | 5m | 0.75mm² | 0.49V | 11.5V |
 
 ## Site C (2 trees, player Pi (to buy))
 
@@ -44,8 +44,8 @@ PSU: LRS-100-12, 6.7A of 8.5A (79%). The router is on the PSU (2A fuse).
 
 | Slot | Tree | IP | Fuse | Run | Flex | Drop | At the tree |
 |---|---|---|---|---|---|---|---|
-| 1 | 11 (stairtree-11) | 192.168.8.111 | 3A | 5m | 0.75mm² | 0.49V | 11.5V |
-| 2 | 12 (stairtree-12) | 192.168.8.112 | 3A | 5m | 0.75mm² | 0.49V | 11.5V |
+| 1 | 11 (stairtree-11) | 192.168.0.231 | 3A | 5m | 0.75mm² | 0.49V | 11.5V |
+| 2 | 12 (stairtree-12) | 192.168.0.232 | 3A | 5m | 0.75mm² | 0.49V | 11.5V |
 
 ## Site D (2 trees, player Pi (to buy))
 
@@ -55,8 +55,8 @@ PSU: LRS-100-12, 6.7A of 8.5A (79%). The router is on the PSU (2A fuse).
 
 | Slot | Tree | IP | Fuse | Run | Flex | Drop | At the tree |
 |---|---|---|---|---|---|---|---|
-| 1 | 13 (stairtree-13) | 192.168.8.113 | 3A | 5m | 0.75mm² | 0.49V | 11.5V |
-| 2 | 14 (stairtree-14) | 192.168.8.114 | 3A | 5m | 0.75mm² | 0.49V | 11.5V |
+| 1 | 13 (stairtree-13) | 192.168.0.233 | 3A | 5m | 0.75mm² | 0.49V | 11.5V |
+| 2 | 14 (stairtree-14) | 192.168.0.234 | 3A | 5m | 0.75mm² | 0.49V | 11.5V |
 
 ## Shopping totals
 

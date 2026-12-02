@@ -7,7 +7,7 @@ This file is the project brief for Claude Code. It records what has been decided
 Original build pack (claude.ai artifact): https://claude.ai/artifact/X9tCyDmTd4q82MWGGNtpmc, copied into archive/docs/build-pack-2026-10-17.html. The wiring pages on claude.ai are published from docs/ (tree-wiring.html → MSrFAPvADXk8sjWY8vGcvA, site-box-wiring.html → B8oeTvXTP7NtsEbwvLjcDn, wiring.html → D7S2aqDR7d8ZSA9qU48DHn): the repo copies are the masters; republish after changing them. It describes the earlier "pair kit" design (a Pi in every box driving two trees from GPIO); that was replaced on 20 Oct 2026 (§2).
 
 1. Goals
-14 trees, all identical, each with an outline, two eyes and a multi-shape mouth that lip-syncs to music. A 15th tread turned up in the loft (Rob, 24 Oct 2026), so there may be 15 (stairtree-15, 192.168.8.115 fits the scheme; measure the tread first).
+14 trees, all identical, each with an outline, two eyes and a multi-shape mouth that lip-syncs to music. A 15th tread turned up in the loft (Rob, 24 Oct 2026), so there may be 15 (stairtree-15, 192.168.0.235 fits the scheme; measure the tread first).
 
 Scope for December 2026 (Rob, 24 Oct 2026): 6 trees working at one site, at Rob's home (Site A); the other sites and trees follow later. Prioritise what those 6 need; don't hold anything up for sites B to D.
 Sites: four, one with 4 or 6 trees, one with 4 trees and two with 2 trees each.
@@ -34,7 +34,7 @@ Fallback if Wi-Fi streaming jitters in testing: ESPixelStick firmware in FPP Rem
 Audio: USB sound card → XH-M541 amp (TPA3116D2) → speakers, at the player.
 
 Addressing
-Tree IDs 1–14 are physical: hostname stairtree-NN, fixed address 192.168.8.(100+NN) on the site router's LAN (router at 192.168.8.1). Same on every site router, by default. Every tree's WLED stays on DHCP and the address is a reservation on the site router (Rob, 21 Nov 2026: a static IP set in WLED would strand a tree on any other network), so a tree works on any network.
+Tree IDs 1–14 are physical: hostname stairtree-NN, reserved address 192.168.0.(220+NN) on Rob's home network (DHCP on the Zyxel OpenWrt .3, gateway .1). Rob, 2 Dec 2026: every site's trees come online on this original (home) network, as Site A does; the old per-site 192.168.8.x routers are dropped. Players: Site A .220, B .217, C .218, D .219. Every tree's WLED stays on DHCP and the address is a reservation on the Zyxel (Rob, 21 Nov 2026: a static IP set in WLED would strand a tree on any other network), so a tree works on any network.
 Site A exception (Rob, 11 Nov 2026): the Cudy extends Rob's home network and the player plugs into it, so Site A runs on 192.168.0.x: tree NN at 192.168.0.(220+NN), FPP at .220, gateway the Huawei B818 at .1. The trees stay on DHCP and get those addresses from reservations on the Zyxel OpenWrt (192.168.0.3), which hands out the home network's addresses (pool .6–.200). A site's addressing lives in data/sites.json ("network"); tools/gen_site_wiring.ip() is the one place it's computed.
 Sequence slots 1–6 are the 6 trees in the xLights sequence. Each site's config maps slots to tree IDs (data/sites.json, M5); a 2-tree site uses slots 1–2, a 4-tree site slots 1–4.
 

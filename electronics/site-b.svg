@@ -21,28 +21,28 @@
 <text x="520" y="148.0">5m 0.75mm², -0.49V</text>
 <rect x="640" y="134.0" width="160" height="40" fill="#e8f5e9" stroke="#2a7" rx="4"/>
 <text x="720" y="151.0" text-anchor="middle">tree 7 · slot 1</text>
-<text x="720" y="166.0" text-anchor="middle" fill="#666">192.168.8.107</text>
+<text x="720" y="166.0" text-anchor="middle" fill="#666">192.168.0.227</text>
 <rect x="250" y="201.0" width="44" height="18" fill="#ffe" stroke="#333"/>
 <text x="272" y="214.0" text-anchor="middle">3A</text>
 <line x1="294" y1="210.0" x2="640" y2="210.0" stroke="#c00" stroke-width="2"/>
 <text x="520" y="204.0">5m 0.75mm², -0.49V</text>
 <rect x="640" y="190.0" width="160" height="40" fill="#e8f5e9" stroke="#2a7" rx="4"/>
 <text x="720" y="207.0" text-anchor="middle">tree 8 · slot 2</text>
-<text x="720" y="222.0" text-anchor="middle" fill="#666">192.168.8.108</text>
+<text x="720" y="222.0" text-anchor="middle" fill="#666">192.168.0.228</text>
 <rect x="250" y="257.0" width="44" height="18" fill="#ffe" stroke="#333"/>
 <text x="272" y="270.0" text-anchor="middle">3A</text>
 <line x1="294" y1="266.0" x2="640" y2="266.0" stroke="#c00" stroke-width="2"/>
 <text x="520" y="260.0">5m 0.75mm², -0.49V</text>
 <rect x="640" y="246.0" width="160" height="40" fill="#e8f5e9" stroke="#2a7" rx="4"/>
 <text x="720" y="263.0" text-anchor="middle">tree 9 · slot 3</text>
-<text x="720" y="278.0" text-anchor="middle" fill="#666">192.168.8.109</text>
+<text x="720" y="278.0" text-anchor="middle" fill="#666">192.168.0.229</text>
 <rect x="250" y="313.0" width="44" height="18" fill="#ffe" stroke="#333"/>
 <text x="272" y="326.0" text-anchor="middle">3A</text>
 <line x1="294" y1="322.0" x2="640" y2="322.0" stroke="#c00" stroke-width="2"/>
 <text x="520" y="316.0">5m 0.75mm², -0.49V</text>
 <rect x="640" y="302.0" width="160" height="40" fill="#e8f5e9" stroke="#2a7" rx="4"/>
 <text x="720" y="319.0" text-anchor="middle">tree 10 · slot 4</text>
-<text x="720" y="334.0" text-anchor="middle" fill="#666">192.168.8.110</text>
+<text x="720" y="334.0" text-anchor="middle" fill="#666">192.168.0.230</text>
 <rect x="250" y="89.0" width="44" height="18" fill="#ffe" stroke="#333"/>
 <text x="272" y="102.0" text-anchor="middle">3A</text>
 <line x1="294" y1="98.0" x2="314" y2="98.0" stroke="#c00" stroke-width="2"/>

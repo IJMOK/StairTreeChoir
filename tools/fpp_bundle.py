@@ -2,7 +2,7 @@
 
     python -m tools.fpp_bundle site-a                        # -> <show>/FPP/site-a/
     python -m tools.fpp_bundle --all                         # every site in data/sites.json
-    python -m tools.fpp_bundle site-a --deploy 192.168.8.20  # bundle, then upload it to that player
+    python -m tools.fpp_bundle site-a --deploy 192.168.0.220  # bundle, then upload it to that player
 
 The bundle is everything a site's player needs, from the generated config (fpp/<site>/,
 tools/gen_site_config.py) and the xLights render output (show folder):

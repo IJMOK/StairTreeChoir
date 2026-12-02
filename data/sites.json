@@ -1,5 +1,5 @@
 {
-  "_comment": "Hand-edited INPUT: the sites, which physical tree (1-14) stands in which sequence slot (1-6), and each tree's 12V run from the site box in metres. \"router\": \"indoors\" means the site router is on its own adapter (not the site PSU); default is on the site PSU. \"psu\" names a PSU already in hand; otherwise the smallest LRS that carries the site is chosen. DEFAULTS until Rob confirms (23 Oct 2026): 6/4/2/2 trees, every run 5m. Slots must start at 1 and run without gaps; tree IDs are used once across all sites. \"network\" overrides the default (192.168.8.x, tree NN at .100+NN, router .1, player .20, static IP set in WLED): prefix, tree_base, gateway, player, static (false = trees stay on DHCP and the router reserves their addresses).",
+  "_comment": "Hand-edited INPUT: the sites, which physical tree (1-14) stands in which sequence slot (1-6), and each tree's 12V run from the site box in metres. \"router\": \"indoors\" means the site router is on its own adapter (not the site PSU); default is on the site PSU. \"psu\" names a PSU already in hand; otherwise the smallest LRS that carries the site is chosen. DEFAULTS until Rob confirms (23 Oct 2026): 6/4/2/2 trees, every run 5m. Slots must start at 1 and run without gaps; tree IDs are used once across all sites. \"network\" overrides the default (Rob, 2 Dec 2026: the original home network 192.168.0.x, tree NN reserved at .220+NN on the Zyxel, gateway .1, player .220, WLED on DHCP): prefix, tree_base, gateway, player, static (false = trees stay on DHCP and the router reserves their addresses).",
   "confirmed": false,
   "sites": [
     {
@@ -21,6 +21,7 @@
     },
     {
       "id": "site-b",
+      "network": {"_note": "home network like Site A; player outside the tree block (2 Dec 2026)", "player": "192.168.0.217"},
       "name": "Site B",
       "player": "Pi 5",
       "trees": [
@@ -32,6 +33,7 @@
     },
     {
       "id": "site-c",
+      "network": {"_note": "home network like Site A; player outside the tree block (2 Dec 2026)", "player": "192.168.0.218"},
       "name": "Site C",
       "player": "Pi (to buy)",
       "trees": [
@@ -41,6 +43,7 @@
     },
     {
       "id": "site-d",
+      "network": {"_note": "home network like Site A; player outside the tree block (2 Dec 2026)", "player": "192.168.0.219"},
       "name": "Site D",
       "player": "Pi (to buy)",
       "trees": [

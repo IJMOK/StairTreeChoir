@@ -41,13 +41,15 @@ MAX_DROP = 0.8                      # volts lost on a run (out and back) before 
 SPARE = 1.1                         # buy 10% more flex than the runs add up to
 
 
-# A site's network (data/sites.json "network", merged over this). The plan (CLAUDE.md §2) is a
-# dedicated router per site on 192.168.8.x. Every tree stays on DHCP and gets its fixed address
-# from a reservation on the site's router (Rob, 21 Nov 2026: a static IP baked into WLED strands a
-# tree on any other network). Site A runs on Rob's home network (the Cudy extends it; Rob,
-# 11 Nov 2026), reserved on the home router. "static": true would bake ip(tree) into WLED instead.
-DEFAULT_NETWORK = {"prefix": "192.168.8", "tree_base": 100, "gateway": "192.168.8.1",
-                   "player": "192.168.8.20", "static": False}
+# A site's network (data/sites.json "network", merged over this). Every site now runs on Rob's
+# home network (Site A since 11 Nov 2026, the rest since 2 Dec 2026; the old plan was a router per
+# site on 192.168.8.x). Every tree stays on DHCP and gets its fixed address from a reservation on
+# the Zyxel (Rob, 21 Nov 2026: a static IP baked into WLED strands a tree on any other network).
+# "static": true would bake ip(tree) into WLED instead.
+# Rob, 2 Dec 2026: every tree comes online on the original (home) network, as Site A does:
+# tree NN reserved at 192.168.0.(220+NN) on the Zyxel OpenWrt (.3), gateway the B818 (.1).
+DEFAULT_NETWORK = {"prefix": "192.168.0", "tree_base": 220, "gateway": "192.168.0.1",
+                   "player": "192.168.0.220", "static": False}
 
 
 def network(site: dict) -> dict:
