@@ -32,7 +32,7 @@ Three different shows, so if you stay for more than one you'll see something new
 
 | Date | What's different |
 |---|---|
-| Saturdays 5, 12, 19 and 26 December | At 5pm a short taster (two songs), then at 6pm the **Saturday Special**: every Christmas song we know in one go (about 28 minutes). The other shows as normal. |
+| Saturdays 5, 12, 19 and 26 December | At 5pm a short taster (two songs), then at 6pm the **Saturday Special**: every Christmas song we know in one go (about 27 minutes). The other shows as normal. |
 | Wednesday 23 December: **Village Night** | The big one. At 6pm the **Village Special** with every song; the 5pm and 7pm shows have auditions for new voices from the crowd. |
 | Thursday 24 December: **Christmas Eve** | Santa phones in during every show. At 9pm the choir falls asleep one by one so he can come, and they stay asleep all night. |
 | Thursday 31 December: **New Year's Eve** | Shows at 5pm, 6pm, 7pm, 8pm and 10pm, a late show at 11:15pm (Bramble swears he'll stay up), then the **midnight countdown** and Auld Lang Syne. Lights out by 12:30am. |
@@ -40,7 +40,7 @@ Three different shows, so if you stay for more than one you'll see something new
 
 ## Meet the choir
 
-From the right: **Holly** (the conductor, bossy), **Ivy** (agrees with Holly), **Noel** (the tenor, holds every note too long), **Jingle** (very excited), **Bramble** (very sleepy) and **Pip** (the smallest, terrible jokes). More about them: [backstory.md](backstory.md).
+Left to right: **Holly** (the conductor, bossy), **Ivy** (agrees with Holly), **Noel** (the tenor, holds every note too long), **Jingle** (very excited), **Bramble** (very sleepy) and **Pip** (the smallest, terrible jokes). More about them: [backstory.md](backstory.md).
 
 ## Still to confirm
 
