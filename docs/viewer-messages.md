@@ -67,13 +67,36 @@ come through ingress, so it isn't open on the LAN.
 | 1 Phone | adb, scrcpy, wireless debugging, DHCP reservation .92, fixed MAC; WhatsApp installed (official APK, signature checked) | done 5 Dec; WhatsApp registration waits ~12 h for WhatsApp's SMS cool-down (B818 number) |
 | 2 Service | add-on skeleton: API, filters, AI check, queue, review page, tests | deployed 5 Dec on the Pi 5 (local_stair_tree_messages 0.1.0); no AI key yet, so clean messages are held |
 | 3 Speech | phone app: TTS to WAV + upload (built and installed 5 Dec, voice test OK); convert to FPP's format | half done |
-| 4 Lip-sync | Rhubarb → mouth shapes → frames for all slots at the show's frame rate → .fseq v2 | |
-| 5 Playback | upload to FPP, insert after the current song, at most one between songs, tidy up | |
+| 4 Lip-sync | text + loudness → mouth shapes → all 6 trees at 20 fps → FSEQ v2 (lipsync.py, render.py, fseq.py) | built 5 Dec, tested offline (real skit audio previewed); not yet on the Pi |
+| 5 Playback | playback.py: upload, Insert Playlist After Current, one at a time, tidy up | built 5 Dec against FPP 10.4's source, **off** (fpp_enabled); needs a watched test outside show night |
 | 6 Forwarding | phone app reads WhatsApp + replies (built 5 Dec); end-to-end test once WhatsApp is registered | |
 | 7 Hardening | health checks (phone, service, FPP) in HA; phone battery/heat via adb | |
 
-Rhubarb's shapes map onto the tree's phonemes (CLAUDE.md §3): A→MBP, B→etc, C→E, D→AI, E→O, F→U/WQ,
-G→FV, H→L, X→rest.
+## Lip-sync and playback (phases 4-5)
+
+**No Rhubarb** (no ARM build for the add-on, and the words are already known): viewer_messages/lipsync.py
+turns the text into the tree's mouth shapes letter by letter (digraphs first: th, sh, ee, oo...), measures
+the WAV's loudness every 50 ms to find when the voice sounds and pauses, and spreads the shapes over the
+sounding frames, vowels holding longer. render.py draws all six trees (Rob: all trees speak) on the show's
+channel map at the show's 50 ms frame: red mouth and white eyes as in the skits, a slowly breathing
+green outline, independent blinks, a 0.4 s fade up and 0.6 s down. fseq.py writes uncompressed FSEQ v2,
+checked by reading it back with tools/check_render.read_fseq. Google TTS's 24 kHz WAV is played as it is.
+
+**Playback** (playback.py, FPP calls in fpp.py, checked against FPP 10.4's source on GitHub, 5 Dec 2026):
+- `POST /api/command {"command": "Insert Playlist After Current", "args": [playlist, "-1", "-1", "false"]}`.
+  FPP holds **one** inserted playlist (a second insert replaces the first) and, if idle, starts it at once.
+- So the worker sends one message at a time: upload `viewer-message-N.wav` (Music) and `.fseq` (Sequences),
+  save playlist `Viewer message N` (one "both" item), insert, then watch `/api/fppd/status`
+  (`current_playlist.playlist`, `current_sequence`) until it has played; then delete all three.
+- Only in show hours, only while FPP is already **playing** a Show/Waiting/Village Special/Saturday
+  Special playlist (never Waiting Asleep, announcements, Goodnight, Night, Morning or Countdown), never
+  from idle. Not played within 15 minutes → held on the review page.
+- Off unless the add-on option `fpp_enabled` is on (also `fpp_host`, `fpp_password`).
+
+**First live test (Rob present, not on a show night):** after 21:00 lights-out, or before 16:00: start
+Show A by hand, approve one message, turn `fpp_enabled` on, watch it play after the current song.
+Unverified until then: that FPP reports the inserted playlist's name in `current_playlist`, and the
+look on the real trees.
 
 ## WhatsApp without a SIM
 
