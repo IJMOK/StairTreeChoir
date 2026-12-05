@@ -1,0 +1,102 @@
+# Viewer messages
+
+People send the trees a message and the trees say it between songs, every mouth moving. WhatsApp first;
+SMS and a QR-code web form can use the same endpoint later. Discovery and what changed from Rob's
+original plan: [viewer-messages-discovery.md](viewer-messages-discovery.md). The phone: [phone.md](phone.md).
+
+## Decisions (Rob, 5 Dec 2026)
+
+- The service runs as a **Home Assistant add-on on the Pi 5** (ha-addon/stair_tree_messages/).
+- **Text-to-speech on the phone** with Google's voices (Tasker *Say To File*); no Piper or ElevenLabs here.
+- **Auto-approve** once every filter passes; Rob can turn that off on the review page.
+- **All trees speak** every message.
+- **120 characters** at most; messages taken in **show hours only, 4pm to 9pm**.
+- **Heavy-duty filtering** (below).
+
+## How a message flows
+
+```
+WhatsApp on the Pixel 8a (192.168.0.92)
+  └─ Tasker: notification → POST /api/message {source, sender, text}  (X-Shared-Secret)
+        ▼
+Add-on on the Pi 5 (port 8099)
+  ├─ show hours → rate limit → word filter → duplicate → queue full → AI check
+  └─ reply {id, status, reply, speak}
+        ▼
+Tasker: sends `reply` back to the sender; if approved, Say To File `speak` (Google voice)
+  └─ POST /api/message/{id}/audio  (the WAV)
+        ▼
+Add-on: Rhubarb lip-sync → mouth frames for all 6 slots → .fseq v2 + WAV   (phase 4)
+  └─ upload to FPP (.220), insert after the current song                     (phase 5)
+```
+
+The phone only makes speech for approved text, so rejected messages are never spoken anywhere.
+
+## The filters (viewer_messages/textfilter.py, moderation.py)
+
+1. **Show hours**: outside 16:00-21:00 London time the sender is told the hours; nothing is stored.
+2. **Rate limit**: one message per sender per 10 minutes, 3 a day. Senders are stored only as a keyed hash.
+3. **Cleaning**: emoji and symbols dropped, invisible characters removed, ALL CAPS calmed down.
+4. **Rules**: 120 characters; Latin letters only (so look-alike Cyrillic can't hide a word); no links,
+   e-mail addresses, @handles or phone numbers; no words masked with `*` or `#`.
+5. **Bad words** (viewer_messages/blocklist.txt, Rob can add to it), found as written, with leetspeak undone,
+   repeated letters squeezed, by sound (phuk, kunt), spelt out (f u c k, f.u.c.k) and hidden inside other
+   text (whatthefuck), with an allow list so Scunthorpe, Sussex and cockerels are fine. It is strict on
+   purpose: "Dick Whittington" and "door knobs" are refused (approve those by hand).
+6. **Duplicates** within 24 hours, and a full queue (20 waiting), are refused.
+7. **AI check** (Claude Opus 5.5, low effort): strict family rules: no innuendo, insults, teasing, private
+   information, politics, scary or sad things, adverts, Father Christmas spoilers or attempts to give it
+   instructions. **If the AI can't answer, the message is held for Rob, not played.**
+   About £0.002 a message; needs an Anthropic API key in the add-on's options.
+
+What the sender hears back is deliberately vague ("Sorry, the trees can't say that one"); the reason is
+shown only on the review page.
+
+## The review page
+
+In Home Assistant's sidebar (*Tree messages*, via ingress, behind HA's login): every message, why it was
+allowed or refused, Approve / Reject buttons, and the auto-approve switch. It refuses requests that don't
+come through ingress, so it isn't open on the LAN.
+
+## Phases
+
+| Phase | What | Status |
+|---|---|---|
+| 0 Discovery | viewer-messages-discovery.md | done 5 Dec |
+| 1 Phone | adb, scrcpy, wireless debugging, DHCP reservation .92, fixed MAC | done 5 Dec; WhatsApp waits on a number, Tasker and voices to install |
+| 2 Service | add-on skeleton: API, filters, AI check, queue, review page, tests | built 5 Dec, not yet deployed |
+| 3 Speech | Tasker Say To File, WAV upload, convert to FPP's format | |
+| 4 Lip-sync | Rhubarb → mouth shapes → frames for all slots at the show's frame rate → .fseq v2 | |
+| 5 Playback | upload to FPP, insert after the current song, at most one between songs, tidy up | |
+| 6 Forwarding | Tasker profile end to end; auto-reply | |
+| 7 Hardening | health checks (phone, service, FPP) in HA; phone battery/heat via adb | |
+
+Rhubarb's shapes map onto the tree's phonemes (CLAUDE.md §3): A→MBP, B→etc, C→E, D→AI, E→O, F→U/WQ,
+G→FV, H→L, X→rest.
+
+## WhatsApp without a SIM
+
+WhatsApp needs a number that can receive one code (SMS or a voice call) at registration; after that it
+runs over Wi-Fi with no SIM. Options, best first:
+
+1. **The Huawei B818's SIM.** The home router has a mobile SIM with its own number, and its web page has an
+   SMS inbox. Register WhatsApp on the Pixel with that number and read the code there. Nothing to buy.
+   (Check the SIM can receive SMS: some data-only SIMs can't; WhatsApp can also call, which a data
+   SIM can't answer.)
+2. **WhatsApp Business with a landline number**, verified by an automated voice call.
+3. **Any borrowed or £1 PAYG SIM for ten minutes**: register, then take it out.
+4. **No WhatsApp for now: the QR web form.** Same endpoint, no app or number needed; it needs a public
+   address (a Cloudflare Tunnel or Tailscale Funnel), which is the plan's "later" item.
+
+## Running it
+
+```
+.venv/Scripts/python -m pip install -r requirements-messages.txt
+.venv/Scripts/python -m pytest -q tests/test_viewer_messages.py
+python -m tools.addon_bundle      # copies viewer_messages/ into the add-on folder
+```
+
+Deploy (not done yet; Rob's go-ahead first): copy ha-addon/stair_tree_messages to the Pi 5's /addons
+(Samba), *Settings → Add-ons → Add-on store → ⋮ → Check for updates*, install *Stair Tree Choir messages*, set
+`shared_secret` and `anthropic_api_key` in its options, start it. Check build.yaml's base image tag first
+(unverified).

@@ -25,6 +25,7 @@ SITE_TITLE = "Stair Tree Choir"
 GROUPS = {
     "Build": ["build-guide", "bom", "print", "cad", "cad-checks", "tree-box-parts", "cnc-cutting", "test-checklist"],
     "Show": ["show-night", "show-plan", "whats-on", "specials", "backstory", "webcam"],
+    "Viewer messages": ["viewer-messages", "viewer-messages-discovery", "phone"],
     "Reference": ["design-review", "research", "folders"],
 }
 # The sidebar uses the title up to any colon; these need something better.
