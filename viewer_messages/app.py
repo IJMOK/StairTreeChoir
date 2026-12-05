@@ -3,6 +3,8 @@
 Phone (LAN, X-Shared-Secret header):
   POST /api/message            {source, sender, text} -> {id, status, reply, speak}
   POST /api/message/{id}/audio the WAV the phone made of `speak` (Google TTS), raw body
+  GET  /api/audio-needed       approved messages still without a WAV -> [{id, speak}] (the phone polls)
+  GET  /api/message/{id}/audio|sequence   download the WAV or rendered .fseq (checking on a PC)
 Anyone:
   GET  /health
 Review page (Home Assistant ingress only; admin_from in the config):
@@ -22,7 +24,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from . import render
@@ -108,6 +110,23 @@ def create_app(cfg: Config | None = None, store: Store | None = None,
             raise HTTPException(status_code=422, detail="couldn't read that WAV")
         log.info("audio for message %s: %d bytes, sequence %.1f s", msg_id, len(body), ms / 1000)
         return {"ok": True, "seconds": ms / 1000}
+
+    @app.get("/api/audio-needed", dependencies=[Depends(phone_only)])
+    def audio_needed() -> list[dict]:
+        """Approved messages with no voice yet (e.g. approved by hand on the review page): the phone polls this."""
+        if audio_dir is None:
+            return []
+        rows = store.db.execute("SELECT id, text FROM messages WHERE status = 'approved' ORDER BY id LIMIT 20")
+        return [{"id": r["id"], "speak": r["text"]} for r in rows if not (audio_dir / f"{r['id']}.wav").exists()][:5]
+
+    @app.get("/api/message/{msg_id}/{kind}", dependencies=[Depends(phone_only)])
+    def download(msg_id: int, kind: str) -> FileResponse:
+        """The WAV the phone made, or the rendered sequence, for checking on a PC."""
+        ext = {"audio": "wav", "sequence": "fseq"}.get(kind)
+        path = audio_dir / f"{msg_id}.{ext}" if audio_dir and ext else None
+        if path is None or not path.exists():
+            raise HTTPException(status_code=404)
+        return FileResponse(path, filename=names(msg_id)[2 if ext == "wav" else 1])
 
     @app.get("/", response_class=HTMLResponse, dependencies=[Depends(admin_only)])
     def review() -> str:

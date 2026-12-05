@@ -24,6 +24,7 @@ public class InboxListener extends NotificationListenerService {
     public void onListenerConnected() {
         startedAt = System.currentTimeMillis();
         Prefs.log(this, "listening for WhatsApp messages");
+        Relay.get(this).startPolling();
     }
 
     @Override

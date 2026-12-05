@@ -15,7 +15,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 /** Settings and status. Also takes settings from adb:
- *  am start -n uk.stairtree.inbox/.MainActivity --es url http://... --es secret ... --es voice ... */
+ *  am start -n uk.stairtree.inbox/.MainActivity --es url http://... --es secret ... --es voice ...
+ *  and --es samples "some text" (that line in every offline English voice, to files/voices/). */
 public class MainActivity extends Activity {
     private EditText url, secret, voice;
     private CheckBox enabled;
@@ -25,6 +26,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         applyExtras(getIntent());
+        Relay.get(this).startPolling();
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -91,6 +93,8 @@ public class MainActivity extends Activity {
             if (v != null) { e.putString(k, v.trim()); changed = true; }
         }
         if (i.hasExtra("enabled")) { e.putBoolean("enabled", i.getBooleanExtra("enabled", true)); changed = true; }
+        String samples = i.getStringExtra("samples");
+        if (samples != null && !samples.trim().isEmpty()) Relay.get(this).submitVoiceSamples(samples.trim());
         if (changed) {
             e.apply();
             Relay.get(this).reloadVoice();

@@ -212,3 +212,23 @@ def test_review_page_and_actions(client):
 def test_review_page_is_ingress_only():
     app = create_app(cfg(admin_from=("172.30.32.2",)), Store(":memory:"), FakeModerator())
     assert TestClient(app).get("/").status_code == 403
+
+
+def test_hand_approved_messages_ask_the_phone_for_a_voice(monkeypatch, tmp_path):
+    monkeypatch.setattr("viewer_messages.intake.utcnow", lambda: SHOW)
+    store = Store(":memory:")
+    store.set_setting("auto_approve", "0")
+    c = TestClient(create_app(cfg(), store, FakeModerator(), audio_dir=tmp_path))
+    h = {"X-Shared-Secret": "s3cret"}
+    msg_id = c.post("/api/message", json={"source": "web", "sender": "a", "text": "Hello trees"}, headers=h).json()["id"]
+    assert c.get("/api/audio-needed").status_code == 401
+    assert c.get("/api/audio-needed", headers=h).json() == []                 # held: nothing to say yet
+    store.set_status(msg_id, "approved", "by hand", "rob")
+    assert c.get("/api/audio-needed", headers=h).json() == [{"id": msg_id, "speak": "Hello trees"}]
+    assert c.get(f"/api/message/{msg_id}/audio", headers=h).status_code == 404
+    (tmp_path / f"{msg_id}.wav").write_bytes(b"RIFF....WAVE")
+    assert c.get("/api/audio-needed", headers=h).json() == []
+    r = c.get(f"/api/message/{msg_id}/audio", headers=h)
+    assert r.status_code == 200 and r.content == b"RIFF....WAVE"
+    assert c.get(f"/api/message/{msg_id}/audio").status_code == 401
+    assert c.get(f"/api/message/{msg_id}/other", headers=h).status_code == 404

@@ -10,6 +10,7 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -20,20 +21,28 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /** One message at a time, on a worker thread:
  *  1. POST {source, sender, text} to the add-on (X-Shared-Secret)
  *  2. send its reply back through WhatsApp's own reply action
- *  3. if approved, speak `speak` to a WAV with the phone's TTS (Google voices) and upload it. */
+ *  3. if approved, speak `speak` to a WAV with the phone's TTS (Google voices) and upload it.
+ *  Every 15 s it also asks the add-on for approved messages still without a voice (approved by hand
+ *  on the review page) and does step 3 for them. */
 final class Relay {
     private static Relay instance;
     private final Context ctx;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor();
+    private final Map<Integer, Integer> failures = new HashMap<>();   // id -> failed attempts (worker thread only)
+    private boolean polling;
     private TextToSpeech tts;
     private volatile boolean ttsReady;
 
@@ -50,6 +59,64 @@ final class Relay {
                 process(sender, text, reply);
             } catch (Exception e) {
                 Prefs.log(ctx, "error: " + e.getClass().getSimpleName() + " " + safe(e.getMessage()));
+            }
+        });
+    }
+
+    /** Start the 15 s check for hand-approved messages (once; safe to call again). */
+    synchronized void startPolling() {
+        if (polling) return;
+        polling = true;
+        ticker.scheduleWithFixedDelay(() -> worker.execute(this::pollAudio), 5, 15, TimeUnit.SECONDS);
+    }
+
+    private void pollAudio() {
+        String secret = Prefs.secret(ctx);
+        if (!Prefs.enabled(ctx) || secret.isEmpty()) return;
+        try {
+            JSONArray todo = new JSONArray(http("GET", "/api/audio-needed", null, null, secret));
+            for (int i = 0; i < todo.length(); i++) {
+                JSONObject m = todo.getJSONObject(i);
+                int id = m.getInt("id");
+                Integer failed = failures.get(id);
+                if (failed != null && failed >= 3) continue;
+                String line = "msg " + id + " approved by hand";
+                try {
+                    line += ", " + speakAndUpload(String.valueOf(id), m.getString("speak"), secret);
+                } catch (Exception e) {
+                    failures.put(id, failed == null ? 1 : failed + 1);
+                    line += ", audio FAILED (" + e.getClass().getSimpleName() + " " + safe(e.getMessage()) + ")";
+                }
+                Prefs.log(ctx, line);
+            }
+        } catch (Exception e) {
+            android.util.Log.w("StairTreeInbox", "poll: " + e);   // add-on down etc.: quietly try again
+        }
+    }
+
+    /** The same line in every offline English voice, into Android/data/.../files/voices/ for adb pull. */
+    void submitVoiceSamples(String text) {
+        worker.execute(() -> {
+            try {
+                if (!ensureTts()) return;
+                File dir = new File(ctx.getExternalFilesDir(null), "voices");
+                dir.mkdirs();
+                int n = 0;
+                for (Voice v : tts.getVoices()) {
+                    if (!"en".equals(v.getLocale().getLanguage()) || v.isNetworkConnectionRequired()) continue;
+                    tts.setVoice(v);
+                    File f = speakToFile(text, "sample");
+                    if (f == null) continue;
+                    try (OutputStream os = new java.io.FileOutputStream(new File(dir, v.getName() + ".wav"))) {
+                        os.write(readAll(f));   // copy: rename can't cross from internal storage to /sdcard
+                    }
+                    f.delete();
+                    n++;
+                }
+                applyVoice();
+                Prefs.log(ctx, "voice samples: " + n + " WAVs in files/voices");
+            } catch (Exception e) {
+                Prefs.log(ctx, "voice samples error: " + e.getClass().getSimpleName());
             }
         });
     }
@@ -86,18 +153,17 @@ final class Relay {
 
         if (!replyText.isEmpty() && sendReply(reply, replyText)) line += ", replied";
 
-        if (id != null && !speak.isEmpty()) {
-            File wav = speakToFile(speak, "msg-" + id);
-            if (wav == null) {
-                line += ", speech FAILED";
-            } else {
-                byte[] data = readAll(wav);
-                wav.delete();
-                http("POST", "/api/message/" + id + "/audio", "audio/wav", data, secret);
-                line += ", audio " + data.length / 1024 + " KB";
-            }
-        }
+        if (id != null && !speak.isEmpty()) line += ", " + speakAndUpload(id, speak, secret);
         Prefs.log(ctx, line);
+    }
+
+    private String speakAndUpload(String id, String speak, String secret) throws Exception {
+        File wav = speakToFile(speak, "msg-" + id);
+        if (wav == null) throw new Exception("speech failed");
+        byte[] data = readAll(wav);
+        wav.delete();
+        http("POST", "/api/message/" + id + "/audio", "audio/wav", data, secret);
+        return "audio " + data.length / 1024 + " KB";
     }
 
     private boolean sendReply(Notification.Action action, String text) {
@@ -187,10 +253,12 @@ final class Relay {
         c.setConnectTimeout(8000);
         c.setReadTimeout(60000);   // the AI check can take a few seconds
         c.setRequestMethod(method);
-        c.setRequestProperty("Content-Type", type);
         c.setRequestProperty("X-Shared-Secret", secret);
-        c.setDoOutput(true);
-        try (OutputStream os = c.getOutputStream()) { os.write(body); }
+        if (body != null) {   // GET must not set doOutput: HttpURLConnection would turn it into a POST
+            c.setRequestProperty("Content-Type", type);
+            c.setDoOutput(true);
+            try (OutputStream os = c.getOutputStream()) { os.write(body); }
+        }
         int code = c.getResponseCode();
         InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
         String resp = in == null ? "" : new String(readAll(in), StandardCharsets.UTF_8);
