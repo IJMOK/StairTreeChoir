@@ -94,8 +94,9 @@ final class Relay {
         }
     }
 
-    /** The same line in every offline English voice, into Android/data/.../files/voices/ for adb pull. */
-    void submitVoiceSamples(String text) {
+    /** The same line in every offline English voice (or every UK network voice), into
+     *  Android/data/.../files/voices/ for adb pull. */
+    void submitVoiceSamples(String text, boolean network) {
         worker.execute(() -> {
             try {
                 if (!ensureTts()) return;
@@ -103,7 +104,8 @@ final class Relay {
                 dir.mkdirs();
                 int n = 0;
                 for (Voice v : tts.getVoices()) {
-                    if (!"en".equals(v.getLocale().getLanguage()) || v.isNetworkConnectionRequired()) continue;
+                    if (!"en".equals(v.getLocale().getLanguage()) || v.isNetworkConnectionRequired() != network) continue;
+                    if (network && !"GB".equals(v.getLocale().getCountry())) continue;   // network: UK only
                     tts.setVoice(v);
                     File f = speakToFile(text, "sample");
                     if (f == null) continue;

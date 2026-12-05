@@ -16,7 +16,8 @@ import android.widget.TextView;
 
 /** Settings and status. Also takes settings from adb:
  *  am start -n uk.stairtree.inbox/.MainActivity --es url http://... --es secret ... --es voice ...
- *  and --es samples "some text" (that line in every offline English voice, to files/voices/). */
+ *  and --es samples "some text" (that line in every offline English voice, to files/voices/;
+ *  add --ez network true for the UK network voices). */
 public class MainActivity extends Activity {
     private EditText url, secret, voice;
     private CheckBox enabled;
@@ -94,7 +95,7 @@ public class MainActivity extends Activity {
         }
         if (i.hasExtra("enabled")) { e.putBoolean("enabled", i.getBooleanExtra("enabled", true)); changed = true; }
         String samples = i.getStringExtra("samples");
-        if (samples != null && !samples.trim().isEmpty()) Relay.get(this).submitVoiceSamples(samples.trim());
+        if (samples != null && !samples.trim().isEmpty()) Relay.get(this).submitVoiceSamples(samples.trim(), i.getBooleanExtra("network", false));
         if (changed) {
             e.apply();
             Relay.get(this).reloadVoice();
