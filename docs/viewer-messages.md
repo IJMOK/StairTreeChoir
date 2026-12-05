@@ -64,7 +64,7 @@ come through ingress, so it isn't open on the LAN.
 |---|---|---|
 | 0 Discovery | viewer-messages-discovery.md | done 5 Dec |
 | 1 Phone | adb, scrcpy, wireless debugging, DHCP reservation .92, fixed MAC | done 5 Dec; WhatsApp waits on a number, Tasker and voices to install |
-| 2 Service | add-on skeleton: API, filters, AI check, queue, review page, tests | built 5 Dec, not yet deployed |
+| 2 Service | add-on skeleton: API, filters, AI check, queue, review page, tests | deployed 5 Dec on the Pi 5 (local_stair_tree_messages 0.1.0); no AI key yet, so clean messages are held |
 | 3 Speech | Tasker Say To File, WAV upload, convert to FPP's format | |
 | 4 Lip-sync | Rhubarb → mouth shapes → frames for all slots at the show's frame rate → .fseq v2 | |
 | 5 Playback | upload to FPP, insert after the current song, at most one between songs, tidy up | |
@@ -79,8 +79,8 @@ G→FV, H→L, X→rest.
 WhatsApp needs a number that can receive one code (SMS or a voice call) at registration; after that it
 runs over Wi-Fi with no SIM. Options, best first:
 
-1. **The Huawei B818's SIM.** The home router has a mobile SIM with its own number, and its web page has an
-   SMS inbox. Register WhatsApp on the Pixel with that number and read the code there. Nothing to buy.
+1. **The Huawei B818's SIM** (Rob's choice, 5 Dec 2026). The home router's SIM is on Three and receives
+   texts (159 in its inbox on 5 Dec), and its web page (192.168.0.1, admin login) has an SMS inbox. Register WhatsApp on the Pixel with that number and read the code there. Nothing to buy.
    (Check the SIM can receive SMS: some data-only SIMs can't; WhatsApp can also call, which a data
    SIM can't answer.)
 2. **WhatsApp Business with a landline number**, verified by an automated voice call.
@@ -96,7 +96,7 @@ runs over Wi-Fi with no SIM. Options, best first:
 python -m tools.addon_bundle      # copies viewer_messages/ into the add-on folder
 ```
 
-Deploy (not done yet; Rob's go-ahead first): copy ha-addon/stair_tree_messages to the Pi 5's /addons
+Deploy (done 5 Dec 2026; repeat to update, bumping `version` in config.yaml): copy ha-addon/stair_tree_messages to the Pi 5's /addons
 (Samba), *Settings → Add-ons → Add-on store → ⋮ → Check for updates*, install *Stair Tree Choir messages*, set
 `shared_secret` and `anthropic_api_key` in its options, start it. Check build.yaml's base image tag first
 (unverified).

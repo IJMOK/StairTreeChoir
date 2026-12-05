@@ -6026,7 +6026,7 @@ come through ingress, so it isn't open on the LAN.</p>
 <tr>
 <td>2 Service</td>
 <td>add-on skeleton: API, filters, AI check, queue, review page, tests</td>
-<td>built 5 Dec, not yet deployed</td>
+<td>deployed 5 Dec on the Pi 5 (local_stair_tree_messages 0.1.0); no AI key yet, so clean messages are held</td>
 </tr>
 <tr>
 <td>3 Speech</td>
@@ -6061,8 +6061,8 @@ G→FV, H→L, X→rest.</p>
 <p>WhatsApp needs a number that can receive one code (SMS or a voice call) at registration; after that it<br />
 runs over Wi-Fi with no SIM. Options, best first:</p>
 <ol>
-<li><strong>The Huawei B818's SIM.</strong> The home router has a mobile SIM with its own number, and its web page has an<br />
-SMS inbox. Register WhatsApp on the Pixel with that number and read the code there. Nothing to buy.<br />
+<li><strong>The Huawei B818's SIM</strong> (Rob's choice, 5 Dec 2026). The home router's SIM is on Three and receives<br />
+texts (159 in its inbox on 5 Dec), and its web page (192.168.0.1, admin login) has an SMS inbox. Register WhatsApp on the Pixel with that number and read the code there. Nothing to buy.<br />
 (Check the SIM can receive SMS: some data-only SIMs can't; WhatsApp can also call, which a data<br />
 SIM can't answer.)</li>
 <li><strong>WhatsApp Business with a landline number</strong>, verified by an automated voice call.</li>
@@ -6075,7 +6075,7 @@ address (a Cloudflare Tunnel or Tailscale Funnel), which is the plan's &quot;lat
 .venv/Scripts/python -m pytest -q tests/test_viewer_messages.py
 python -m tools.addon_bundle      # copies viewer_messages/ into the add-on folder
 </code></pre>
-<p>Deploy (not done yet; Rob's go-ahead first): copy ha-addon/stair_tree_messages to the Pi 5's /addons<br />
+<p>Deploy (done 5 Dec 2026; repeat to update, bumping <code>version</code> in config.yaml): copy ha-addon/stair_tree_messages to the Pi 5's /addons<br />
 (Samba), <em>Settings → Add-ons → Add-on store → ⋮ → Check for updates</em>, install <em>Stair Tree Choir messages</em>, set<br />
 <code>shared_secret</code> and <code>anthropic_api_key</code> in its options, start it. Check build.yaml's base image tag first<br />
 (unverified).</p>
