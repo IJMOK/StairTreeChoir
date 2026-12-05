@@ -19,3 +19,4 @@ cad/previews/*.tmp.png
 # viewer messages: secrets for local runs, and the package copy made by tools.addon_bundle
 .env
 ha-addon/stair_tree_messages/viewer_messages/
+phone-app/build/
