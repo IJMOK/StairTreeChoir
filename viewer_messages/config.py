@@ -1,0 +1,46 @@
+"""Settings for the message service.
+
+In the add-on, Home Assistant writes the add-on's options to /data/options.json; that's where the
+shared secret and the Anthropic API key live (never in git). For local runs, point
+VIEWER_MESSAGES_OPTIONS at a JSON file, or set the two secrets in the environment (.env).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, fields
+from pathlib import Path
+
+OPTIONS_FILE = Path("/data/options.json")
+
+
+@dataclass
+class Config:
+    shared_secret: str = ""            # the phone sends it in the X-Shared-Secret header
+    anthropic_api_key: str = ""        # AI moderation; empty = every message is held for Rob
+    max_chars: int = 120               # Rob, 5 Dec 2026
+    show_start: str = "16:00"          # messages are only taken in show hours (Rob: 4-9pm)
+    show_end: str = "21:00"
+    timezone: str = "Europe/London"
+    auto_approve: bool = True          # Rob: auto-approve once every filter has passed
+    ai_moderation: bool = True         # ask Claude as the last filter; if it can't answer, hold
+    ai_model: str = "claude-opus-5-5"
+    per_sender_gap_min: int = 10       # one message per sender per 10 minutes
+    per_sender_daily: int = 3          # and at most 3 a day
+    max_waiting: int = 20              # approved but not yet played; beyond this, "busy"
+    duplicate_hours: int = 24          # the same text again within this is refused
+    db_path: str = "/data/messages.sqlite3"
+    admin_from: tuple[str, ...] = ("172.30.32.2",)  # HA ingress proxy; the review page is ingress-only
+
+    @classmethod
+    def load(cls) -> "Config":
+        path = Path(os.environ.get("VIEWER_MESSAGES_OPTIONS", OPTIONS_FILE))
+        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        known = {f.name for f in fields(cls)}
+        cfg = cls(**{k: v for k, v in data.items() if k in known})
+        cfg.shared_secret = cfg.shared_secret or os.environ.get("VIEWER_MESSAGES_SECRET", "")
+        cfg.anthropic_api_key = cfg.anthropic_api_key or os.environ.get("ANTHROPIC_API_KEY", "")
+        if isinstance(cfg.admin_from, list):
+            cfg.admin_from = tuple(cfg.admin_from)
+        return cfg
