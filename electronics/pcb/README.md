@@ -79,12 +79,14 @@ The cut-out takes two depths of half the 2mm cutter's diameter each. `CUT_STEPDO
 
 ## The board
 
-- Copper only on the underside. Parts go in from the plain side and are soldered on the copper, as on the protoboard. **No wires underneath**: every join is a track.
-- **5V** (0.8 wide) goes up from the Mini560, along the top edge, down the USB end to J2.19, then along the bottom past C1 and C2 to U1.14.
-- **IO16** (0.6) runs under the ESP32, round its antenna end past R2, along under the J2 row and down into U1.2.
-- **U1.3** runs between U1's two rows of pins, out past U1.1 to R1, then on to JD.
-- **GND** is all the copper that's left: one pour. GND pads sit straight in it with no thermal spokes, because a 1mm cutter can't cut them. Give those joints a little longer with the iron.
-- **Unused pads** (most ESP32 pins, U1's 2Y, 3Y and 4Y) are islands of their own, so every ESP32 pin can be soldered for strength. Two more ESP32 GND pins (J3.7, J2.14) join GND, which is harmless.
+- Copper only on the underside. Parts go in from the plain side and are soldered on the copper, as on the protoboard. **No wires underneath**: every join is a track, except the one wire link W1 on the component side (v2, below).
+- **5V** (1.2 wide) goes up from the Mini560, along the top edge, down the USB end to J2.19, then along the bottom past C1 and C2 to U1.14.
+- **IO16** (1.2) runs under the ESP32, round its antenna end past R2, along under the J2 row and down into U1.2.
+- **U1.3** runs between U1's two rows of pins, out past U1.1 to R1, then on to JD (1.2).
+- **No copper under 1mm (v2).** Tracks are 1.2 wide. Any pour narrower than 1mm between two cuts is milled away completely by pocket passes, instead of being left as a finger that flakes. The checks measure the copper the G-code actually leaves.
+- **GND** is the rest of the copper: the pour. **Every GND pad has a thermal relief (v2)**: a trench round it with one or two 1.2mm spokes into the pour. With no solder mask, that trench is the pad's edge, so the solder stays on the pad, and the pour doesn't soak up the iron's heat.
+- **W1, a wire link (v2).** The 5V loop, IO16 and U1's two rows fence in the pour under the ESP32 (U1.1, C1−, C2−, JD's GND and J2.14). At 1mm rules no copper path in survives. v1 reached it only through a 0.84mm strip beside U1.14, which is just the kind of copper that flaked. W1 is two holes 6mm apart, left of R2's row, across the IO16 track: fit a resistor-lead offcut on the component side, lying flat.
+- **Unused pads** (most ESP32 pins, U1's 2Y, 3Y and 4Y) are islands of their own, so every ESP32 pin can be soldered for strength. Two more ESP32 GND pins (J3.7, J2.14) join GND, which is harmless (and the ESP32 joins the two GND areas too, but don't rely on it: W1 does).
 - **Rings are thin.** The header and U1 pads are 1.5 × 2.3 ovals on 1.0 holes. The copper ring is 0.25 across the row and on the outer side, more inwards. Don't overheat a pad, or it lifts.
 - **The ESP32 also fits turned 180°, which puts 5V on the wrong pins.** Antenna end left, seen from the component side. A groove in the copper reads "ANT →" from the copper side, pointing to that end.
 - Signal copper keeps 2.5mm from the fixing hole centres, so the standoffs' brass inserts only ever touch GND.
@@ -94,6 +96,7 @@ The cut-out takes two depths of half the 2mm cutter's diameter each. `CUT_STEPDO
 Use **board-component-side.svg** for where the parts go; R1, R2, C1, C2 and JD have moved from the protoboard drawing. Otherwise follow [../README.md](../README.md) "Building and testing one board", skipping the underside joins.
 - **U1**: notch right. **ESP32**: antenna end left. **Mini560**: on its 90° header in the same four holes as before (OUT+ C4/C5 at the top, OUT− C8/C9).
 - **R2** stands, either way round. **R1** lies flat.
+- **W1**: a bare wire (a resistor-lead offcut) in the two holes marked W1, lying flat. Fit it before the ESP32. Check GND continuity from JD's GND to the Mini560's OUT− afterwards.
 - **C1** (100µF) has + at the bottom, on the 5V track.
 - **C2** (0.1µF) has its leads 7.62 apart. Bend them, and lean the body right, away from U1.
 - **JD**: fit it with the wire entries facing the board's bottom edge.
@@ -123,8 +126,18 @@ The same G-code checked as if cut by a 0.95 or a 1.05 cutter keeps every net and
 - **JD's pins** in a 1.4 hole, and header pins in the 1.0 holes. Drill a scrap first if unsure.
 - **C1's can** (assumed 6.3 dia, 2.5 lead pitch) clears R1. **R2** standing (10mm or so) clears the Mini560's lower end: the Mini560's exact footprint above the board isn't measured.
 
-## First panel milled (reported 5 Dec 2026): lessons for v2
+## First panel milled (reported 5 Dec 2026): what v2 changed
 
-- **Fine tracks failed.** The thinnest tracks and the slivers of copper left between isolation passes were very slim: they milled poorly and the copper flaked off the FR4. In v2, set a minimum copper width (tracks and any leftover sliver) well above the cutter's wobble. Widen tracks wherever there's room, and get the generator to flag or remove any copper narrower than the minimum instead of leaving it.
-- **No solder mask, so the pads need defining.** Bare copper all round means solder runs along tracks and into the pour. Each pad needs a clear edge so the solder stays on it: isolate every pad from the track or pour with a cut ring or a neck where it joins, and keep tracks off pads except through a short narrow neck. Tinning the pads only, or a UV mask, are the other options.
-- Change the constants in `tools/gen_pcb.py` and regenerate. Never edit the `.nc` files by hand.
+Rob's feedback on the first panel: the thinnest tracks and the slivers between isolation passes milled badly and the copper flaked off the FR4. With no solder mask, the pads also need clear edges so solder doesn't run along tracks or into the pour.
+
+v2 (started 5 Dec 2026, `tools/gen_pcb.py`):
+- **Minimum copper 1.0mm** (`MIN_CU`). Tracks went from 0.8 (5V) and 0.6 (signals) to 1.2. Pour narrower than 1.0 is pocketed out completely (`SLIVER`, `POCKET_STEP`). A new check measures the milled copper and fails on anything thinner.
+- **Thermal reliefs on every GND pad** (`SPOKE_W` 1.2, up to `SPOKES` 2). A new check makes sure each one keeps at least one spoke.
+- **Re-routed for the wider tracks.** The 5V right-hand run moved to x 66.6, IO16's run past R2 to x 16.1 and U1.3's run under U1 to y 7.85.
+- **W1 wire link** (above), because the fenced-in GND can't be reached with 1mm copper.
+- The isolation file is longer: about 34 min, was 24.
+
+Still open:
+- **The rings stay at 0.25mm.** The pads are 1.5 wide on the 1.0 drill, set by the 2.54 pitch and one 1mm cutter pass. Only a smaller drill (0.8) or a finer isolation cutter would make them wider. Be gentle with the iron on header and U1 pads.
+- **Signal pads have no neck where a track joins them.** A neck would need copper under 1mm. If solder runs along the tracks, a dab of solder-resist pen or a strip of Kapton next to the pads would stop it.
+- **Mill a test board first** and check the 1.2 tracks and the thermal spokes stay put.

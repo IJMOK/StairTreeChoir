@@ -61,7 +61,17 @@ GRID_Y0 = (BOARD_H - (ROWS - 1) * PITCH) / 2
 EM_D = 1.0                         # flat 2-flute carbide end mill: isolation, label, JD and fixing holes
 R = EM_D / 2
 CLEAR = EM_D                       # copper to copper between nets = one pass of the cutter
-SLIVER = 0.5                       # pour narrower than this gets its own pass (no loose fingers of copper)
+# v2 (Rob, 5 Dec 2026, first panel: "some of the fine tracks were very slim so milled poorly and copper
+# flaked off"): no copper narrower than MIN_CU anywhere. Pour narrower than that is cleared completely
+# (pocketed), not left as a finger, and tracks are drawn at least that wide with margin.
+MIN_CU = 1.0
+SLIVER = MIN_CU                    # pour narrower than this is cleared out, not kept
+POCKET_STEP = 0.45                 # between pocket passes (under the cutter radius, so they overlap)
+# v2: without a solder mask the GND pads, sitting in the pour, let the solder run off into it (and the
+# pour sinks the iron's heat). Each GND pad gets a thermal relief: a trench round it with up to
+# SPOKES spokes, SPOKE_W wide, joining it to the pour, so the pad has a defined edge.
+SPOKE_W = 1.2
+SPOKES = 2
 ISO_DEPTH = 0.20                   # through 35um copper; a flat cutter's width doesn't change with depth
 ISO_FEED, ISO_PLUNGE = 350, 60
 EM_DEPTH = THICK + 0.3             # holes and cut-out: through the board, into the tape
@@ -92,7 +102,8 @@ Z_APPROACH = 0.3                   # rapids stop this far above the copper
 # ---- panel: 2 across x 3 up, 4mm between boards (the cut-out paths leave a 2mm web) ----
 PANEL_COLS, PANEL_ROWS, PANEL_GAP = 2, 3, 4.0
 
-W_5V, W_SIG = 0.8, 0.6   # track widths
+X_DATA3, Y_DATA5 = 16.1, 7.85   # DATA3's run down past R2, DATA5's run under U1
+W_5V, W_SIG = 1.2, 1.2   # track widths (v2: were 0.8 and 0.6, too thin to survive milling)
 
 
 def cut_width() -> float:
@@ -147,7 +158,13 @@ POS = {
     "C1.+": (49.0, 3.81), "C1.-": (49.0, 6.35),         # 100uF, 2.54 pitch, on the 5V run (6.3 can clears R1)
     "C2.5V": (41.5, 3.81), "C2.GND": (41.5, 11.43),     # 0.1uF, 7.62 pitch (bend the leads), clear of U1's body
     "JD.DATA": (58.5, 10.5), "JD.GND": (63.58, 10.5),   # 5.08 screw terminal, wire entries to the bottom edge
+    # v2 (5 Dec 2026): wire link, 6.0 pitch (a resistor-lead offcut), joining the GND pour by the Mini560 to
+    # the pour under the ESP32, across DATA3. The 5V loop, DATA3 and U1's rows fence that pour in (it holds
+    # U1.1, C1-, C2-, JD.GND and J2.14) and at 1mm rules no copper path in survives: v1 reached it only
+    # through a 0.84mm strip by U1.14 (or the ESP32's own GND pins).
+    "W1.a": (13.3, 24.2), "W1.b": (19.3, 24.2),
 }
+JUMPERS = [("W1.a", "W1.b")]           # wire links: copper on either end is joined
 
 
 def pads() -> list[Pad]:
@@ -173,7 +190,7 @@ def pads() -> list[Pad]:
     for ref, net, row in (("M.OUT+a", "5V", 3), ("M.OUT+b", "5V", 4), ("M.OUT-a", "GND", 7), ("M.OUT-b", "GND", 8)):
         out.append(Pad(ref, net, *gxy(2, row)))
     nets = {"R1.1": "DATA5", "R1.2": "DATAOUT", "R2.1": "DATA3", "R2.2": "GND", "C1.+": "5V", "C1.-": "GND",
-            "C2.5V": "5V", "C2.GND": "GND", "JD.DATA": "DATAOUT", "JD.GND": "GND"}
+            "C2.5V": "5V", "C2.GND": "GND", "JD.DATA": "DATAOUT", "JD.GND": "GND", "W1.a": "GND", "W1.b": "GND"}
     for ref, (x, y) in POS.items():
         if ref.startswith("R2"):
             out.append(Pad(ref, nets[ref], x, y, PIN_W, PIN_L))          # pair along x: narrow in x
@@ -198,15 +215,18 @@ def pc(ref: str) -> tuple[float, float]:
 
 # net -> [(width, [(x, y), ...]), ...], component view mm
 TRACKS = {
+    # v2 (5 Dec 2026): tracks 1.2 wide, so the right-hand run moved out to x 66.6 (clear of J3.19 and
+    # JD.GND) and turns down at y 45.0 to keep 2.5 off the top-right fixing hole
     "5V": [(W_5V, [pc("M.OUT+a"), pc("M.OUT+b")]),
            # up from the Mini560, along the top edge, down the USB end to J2.19, then along the bottom to U1.14
-           (W_5V, [pc("M.OUT+a"), (10.87, 45.5), (66.4, 45.5), (66.4, 6.5), (64.5, 3.81), pc("U1.14")]),
-           (W_5V, [(66.4, pc("J2.19")[1]), pc("J2.19")])],
+           (W_5V, [pc("M.OUT+a"), (10.87, 45.0), (66.6, 45.0), (66.6, 6.5), (64.5, 3.81), pc("U1.14")]),
+           (W_5V, [(66.6, pc("J2.19")[1]), pc("J2.19")])],
     # IO16: down under the ESP32, round its antenna end (past R2), along under J2 and down into U1.2 (1A)
-    "DATA3": [(W_SIG, [pc("J3.12"), (pc("J3.12")[0], 34.5), (16.2, 34.5), (16.2, 13.57),
-                       (pc("U1.2")[0], 13.57), pc("U1.2")])],
+    "DATA3": [(W_SIG, [pc("J3.12"), (pc("J3.12")[0], 34.5), (X_DATA3, 34.5), (X_DATA3, 13.57),
+                       (pc("U1.2")[0], 13.57), pc("U1.2")]),
+              (W_SIG, [(X_DATA3, pc("R2.1")[1]), pc("R2.1")])],
     # U1.3 (1Y) down between U1's rows and out past U1.1/U1.14 to R1
-    "DATA5": [(W_SIG, [pc("U1.3"), (pc("U1.3")[0], 8.1), (pc("R1.1")[0], 8.1), pc("R1.1")])],
+    "DATA5": [(W_SIG, [pc("U1.3"), (pc("U1.3")[0], Y_DATA5), (pc("R1.1")[0], Y_DATA5), pc("R1.1")])],
     "DATAOUT": [(W_SIG, [pc("R1.2"), pc("JD.DATA")])],
 }
 
@@ -250,23 +270,74 @@ def label_paths_cnc() -> list[list[tuple[float, float]]]:
     return [list(s) for s in LABEL_STROKES]
 
 
-def design() -> tuple[dict, list]:
-    """(final copper per net in the component view, sliver pieces that get a pass of their own)."""
-    nets = nets_copper()
+def thermals(nets: dict, raw) -> tuple[list, list]:
+    """Thermal reliefs for the GND pads: (cutter centre lines, component view; [(pad ref, spoke count)]).
+    The cutter runs round each GND pad half a cutter out, broken where a spoke crosses, and never
+    within a cutter radius of any other pad or of signal copper."""
+    pad_list = pads()
+    signal = unary_union([g for n, g in nets.items() if n != "GND"])
+    lines, report = [], []
+    for p in pad_list:
+        if p.net != "GND":
+            continue
+        shape = p.shape()
+        others = unary_union([q.shape() for q in pad_list if q is not p])
+        avoid = unary_union([others.buffer(R + 0.02, quad_segs=16), signal.buffer(R + 0.02, quad_segs=16)])
+        cx, cy = p.x, p.y + p.dy
+        reach = max(p.w, p.h) / 2 + EM_D + 0.8
+        good = []
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            spoke = LineString([(cx, cy), (cx + dx * reach, cy + dy * reach)]).buffer(SPOKE_W / 2, cap_style=2)
+            outside = spoke.difference(shape)
+            # copper all the way along it (pour or merged pads), and not crossing another net's keep-out
+            if outside.area > 0 and raw.intersection(outside).area > 0.98 * outside.area:
+                good.append(((dx, dy), spoke))
+        # prefer an opposite pair along the pad's long axis, then any pair, then one
+        long_y = p.h >= p.w
+        good.sort(key=lambda t: (t[0][1] == 0) if long_y else (t[0][0] == 0))
+        pick = good[:1]
+        for d, sp in good[1:]:
+            if len(pick) < SPOKES and (d[0] == -pick[0][0][0] and d[1] == -pick[0][0][1]):
+                pick.append((d, sp))
+        for d, sp in good[1:]:
+            if len(pick) < SPOKES and (d, sp) not in pick:
+                pick.append((d, sp))
+        report.append((p.ref, len(pick)))
+        if not pick:
+            continue                      # no room for a spoke: left joined to the pour
+        ring = shape.buffer(R, quad_segs=16).exterior
+        cut = ring.difference(unary_union([avoid] + [sp.buffer(R, quad_segs=16) for _, sp in pick]))
+        for part in ([cut] if cut.geom_type == "LineString" else getattr(cut, "geoms", [])):
+            if part.length > 0.05:
+                lines.append(list(part.coords))
+    return lines, report
+
+
+def raw_pour(nets: dict):
+    """Everything that isn't signal copper or within CLEAR of it, less the label: the pour before any
+    thermal reliefs or clearing."""
     keepout = unary_union([g.buffer(CLEAR, quad_segs=16) for n, g in nets.items() if n != "GND"])
     raw = board_outline().difference(keepout)
-    raw = raw.difference(mirror(unary_union([LineString(s).buffer(R, quad_segs=8) for s in label_paths_cnc()])))
+    return raw.difference(mirror(unary_union([LineString(s).buffer(R, quad_segs=8) for s in label_paths_cnc()])))
+
+
+def design() -> tuple[dict, list, list]:
+    """(final copper per net in the component view, pour pieces narrower than MIN_CU that get cleared
+    out, the GND pads' thermal-relief cutter lines)."""
+    nets = nets_copper()
+    raw = raw_pour(nets)
+    therm, _ = thermals(nets, raw)
+    if therm:
+        raw = raw.difference(unary_union([LineString(t).buffer(R, quad_segs=16) for t in therm]))
     opened = raw.buffer(-SLIVER / 2, quad_segs=16).buffer(SLIVER / 2, quad_segs=16).intersection(raw)
-    # thin bits of pour get a pass of their own, kept a cutter's radius off the GND pads and tracks
-    protect = nets["GND"].buffer(R + 0.02, quad_segs=16)
-    edge = board_outline().exterior
-    slivers = [g for g in components(raw.difference(opened).difference(protect))
-               if g.area > 0.002 and g.distance(edge) > 0.01]        # board corners: GND, harmless
-    pour = raw.difference(unary_union([g.exterior.buffer(R, quad_segs=8) for g in slivers])) if slivers else raw
+    # thin bits of pour are cleared out, kept a cutter's radius off the GND pads
+    protect = unary_union([p.shape() for p in pads() if p.net == "GND"]).buffer(R + 0.02, quad_segs=16)
+    slivers = [g for g in components(raw.difference(opened).difference(protect)) if g.area > 0.02]
+    pour = raw.difference(unary_union(slivers)) if slivers else raw
     gnd = unary_union([pour, nets["GND"]])
     gnd_pads = [p.shape() for p in pads() if p.net == "GND"]
     nets["GND"] = unary_union([g for g in components(gnd) if any(g.intersects(s) for s in gnd_pads)])
-    return nets, slivers
+    return nets, slivers, therm
 
 
 def copper() -> dict:
@@ -282,18 +353,33 @@ def ring_coords(g) -> list[list[tuple[float, float]]]:
     return out
 
 
+def pocket_loops(region, keep) -> list[list[tuple[float, float]]]:
+    """Cutter centre loops that clear `region` without touching `keep` (both component view): rings
+    POCKET_STEP apart, from the outside in."""
+    allowed = board_outline().buffer(3).difference(keep.buffer(R + 0.02, quad_segs=16))
+    t = allowed.intersection(region.buffer(R - 0.02, quad_segs=16))
+    loops = []
+    while not t.is_empty and t.area > 1e-4:
+        loops += ring_coords(t)
+        t = t.buffer(-POCKET_STEP, quad_segs=16)
+    return loops
+
+
 def isolation_loops() -> list[list[tuple[float, float]]]:
-    """One pass 0.5 out round every piece of signal copper (each net, each unused pad), plus a pass
-    round any sliver of pour too thin to keep; CNC view of one board."""
-    nets, slivers = design()
+    """One pass 0.5 out round every piece of signal copper (each net, each unused pad), the GND pads'
+    thermal reliefs, and pocket passes clearing any pour too thin to keep; CNC view of one board."""
+    nets, slivers, therm = design()
     loops = []
     for net, g in nets_copper().items():
         if net == "GND":
             continue
         for piece in components(g):
             loops += ring_coords(mirror(piece.buffer(R, quad_segs=16)).simplify(0.003))
-    for s in slivers:
-        loops += ring_coords(mirror(s).simplify(0.003))
+    loops += [list(mirror(LineString(t)).simplify(0.003).coords) for t in therm]
+    if slivers:
+        keep = unary_union(list(nets.values()))
+        for l in pocket_loops(unary_union(slivers), keep):
+            loops.append(list(mirror(LineString(l)).simplify(0.003).coords))
     return loops
 
 
@@ -680,6 +766,18 @@ def components(g) -> list[Polygon]:
     return [p for part in g.geoms for p in components(part)]
 
 
+def join_by_jumpers(groups: list[set]) -> list[set]:
+    """Merge groups (sets of pad refs) that a wire link joins."""
+    groups = [set(g) for g in groups]
+    for a, b in JUMPERS:
+        ga = next((g for g in groups if a in g), None)
+        gb = next((g for g in groups if b in g), None)
+        if ga is not None and gb is not None and ga is not gb:
+            ga |= gb
+            groups.remove(gb)
+    return groups
+
+
 def checks(cu: dict, job: str, width: float = EM_D, iso_job: str | None = None) -> tuple[list[str], list[str]]:
     """Design rules on the drawn copper, then the copper the G-code actually leaves on board A."""
     out, fails = [], []
@@ -706,7 +804,11 @@ def checks(cu: dict, job: str, width: float = EM_D, iso_job: str | None = None) 
     ring = min(p.ring() for p in pad_list)
     check(ring >= 0.24, f"smallest annular ring {ring:.2f}mm")
     gnd_parts = components(cu["GND"])
-    check(len(gnd_parts) == 1, f"GND pour is {len(gnd_parts)} piece(s), reaching all {sum(p.net == 'GND' for p in pad_list)} GND pads")
+    gnd_groups = join_by_jumpers([{p.ref.split()[0] for p in pad_list if p.net == "GND" and g.intersects(p.shape())}
+                                  for g in gnd_parts])
+    links = f", joined by {', '.join(a.split('.')[0] for a, _ in JUMPERS)}" if len(gnd_parts) > 1 else ""
+    check(len(gnd_groups) == 1, f"GND pour is {len(gnd_parts)} piece(s){links}, reaching all "
+                                f"{sum(p.net == 'GND' for p in pad_list)} GND pads")
 
     ox, oy = panel_offsets()[0][1:]
     board_a = box(ox, oy, ox + BOARD_W, oy + BOARD_H)
@@ -728,12 +830,32 @@ def checks(cu: dict, job: str, width: float = EM_D, iso_job: str | None = None) 
             check(False, f"{p.ref}: its pad is in {len(hit)} copper pieces after milling")
     shorts = [nets for nets in piece_nets.values() if len(nets) > 1]
     check(not shorts, "milled copper: no piece joins two nets" + (f" (shorts: {shorts})" if shorts else ""))
+    piece_refs: dict[int, set] = {}
+    for p in pad_list:
+        for i, g in enumerate(pieces):
+            if g.intersects(p.shape().buffer(-0.05)):
+                piece_refs.setdefault(i, set()).add(p.ref.split()[0])
+    net_of = {p.ref.split()[0]: p.net for p in pad_list}
+    joined = join_by_jumpers(list(piece_refs.values()))
     for net in sorted({p.net for p in pad_list if not p.net.startswith("nc:")}):
-        n = sum(1 for nets in piece_nets.values() if net in nets)
-        check(n == 1, f"milled copper: {net} is {'one piece' if n == 1 else f'{n} pieces'} "
+        n = sum(1 for refs in joined if any(net_of[r] == net for r in refs))
+        linked = net == "GND" and sum(1 for refs in piece_refs.values() if any(net_of[r] == net for r in refs)) > 1
+        check(n == 1, f"milled copper: {net} is {('one piece' + (' with the wire link' if linked else '')) if n == 1 else f'{n} pieces'} "
                       f"({sum(p.net == net for p in pad_list)} pads)")
     floating = [round(g.area, 2) for i, g in enumerate(pieces) if i not in piece_nets and g.area > 0.05]
     check(not floating, f"milled copper: {len(floating)} floating scraps over 0.05mm2 {floating if floating else ''}")
+    if abs(width - EM_D) < 1e-9:
+        undrilled = mirror(board_a.difference(iso))
+        op = undrilled.buffer(-(MIN_CU - 0.02) / 2, quad_segs=16).buffer((MIN_CU - 0.02) / 2, quad_segs=16)
+        thin = [g for g in components(undrilled.difference(op)) if g.area > 0.05]
+        where = ", ".join(f"{g.area:.2f}mm2 at ({g.representative_point().x:.1f}, {g.representative_point().y:.1f})"
+                          for g in sorted(thin, key=lambda g: -g.area)[:6])
+        check(not thin, f"milled copper: nothing narrower than {MIN_CU:g}mm ({len(thin)} thin bits over 0.05mm2"
+                        + (f": {where}" if thin else "") + "; component view, before drilling)")
+        _, therm_rep = thermals(raw, raw_pour(raw))
+        few = [f"{r} {n}" for r, n in therm_rep if n < 1]
+        check(not few, f"every GND pad has a thermal relief with at least one {SPOKE_W:g}mm spoke "
+                       f"({len(therm_rep)} pads, {sum(n for _, n in therm_rep)} spokes)" + (f": none on {few}" if few else ""))
     nicked = mirror(iso).intersection(unary_union([g.buffer(-0.02) for n, g in raw.items()])).area
     check(nicked < 0.01, f"the isolation pass never cuts drawn pads or tracks ({nicked:.4f}mm2 overlap)")
     keep_ring = min(left.intersection(p.shape()).area / (p.shape().area - math.pi * (p.hole / 2) ** 2) for p in pad_list)
@@ -821,6 +943,7 @@ def board_svg(cu: dict, component_side: bool, loops=None) -> str:
         rect(pad("C2.5V").xy, pad("C2.GND").xy, "C2 0.1µF", pad_=1.2, where="below")
         rect(pad("JD.DATA").xy, pad("JD.GND").xy, "JD: DATA | GND", pad_=1.6)
         rect(pad("M.OUT+a").xy, pad("M.OUT-b").xy, "", pad_=1.3)
+        rect(pad("W1.a").xy, pad("W1.b").xy, "W1 wire link", pad_=1.2, where="above")
         x, y = pad("M.OUT+b").x, (pad("M.OUT+b").y + pad("M.OUT-a").y) / 2
         parts.append(f'<text x="{x - 2.2:.2f}" y="{-y:.2f}" font-size="1.6" fill="#a33" text-anchor="middle" '
                      f'transform="rotate(-90 {x - 2.2:.2f} {-y:.2f})">Mini560 OUT − | +</text>')

@@ -78,3 +78,20 @@ def test_no_nested_comments():
             if "(" in line:
                 inner = line[line.index("(") + 1:line.rindex(")")]
                 assert "(" not in inner and ")" not in inner, line
+
+
+def test_v2_no_thin_copper_drawn():
+    # Rob, 5 Dec 2026: slim tracks flaked off the first panel. Tracks keep a margin over the minimum.
+    assert gp.MIN_CU >= 1.0 and gp.SLIVER >= gp.MIN_CU
+    for net, runs in gp.TRACKS.items():
+        for w, _ in runs:
+            assert w >= gp.MIN_CU + 0.2, (net, w)
+    assert gp.SPOKE_W > gp.MIN_CU
+
+
+def test_v2_wire_link_joins_the_gnd_areas():
+    nets, _, _ = gp.design()
+    parts = gp.components(nets["GND"])
+    groups = gp.join_by_jumpers([{p.ref.split()[0] for p in gp.pads() if p.net == "GND" and g.intersects(p.shape())}
+                                 for g in parts])
+    assert len(groups) == 1
