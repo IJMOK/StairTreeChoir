@@ -1,7 +1,7 @@
 # Home Assistant add-on: Stair Tree Choir viewer messages (docs/viewer-messages.md).
 # Install as a local add-on: copy this folder (after `python -m tools.addon_bundle`) to /addons on the Pi 5.
 name: Stair Tree Choir messages
-version: "0.1.0"
+version: "0.2.0"
 slug: stair_tree_messages
 description: Viewers' messages for the singing trees - filter, queue and review
 arch:
@@ -28,6 +28,9 @@ options:
   per_sender_gap_min: 10
   per_sender_daily: 3
   max_waiting: 20
+  fpp_enabled: false     # off until Rob has watched a test, outside show night
+  fpp_host: 192.168.0.220
+  fpp_password: ""
 schema:
   shared_secret: password
   anthropic_api_key: password
@@ -39,3 +42,6 @@ schema:
   per_sender_gap_min: int(0,240)
   per_sender_daily: int(1,50)
   max_waiting: int(1,200)
+  fpp_enabled: bool
+  fpp_host: str
+  fpp_password: password

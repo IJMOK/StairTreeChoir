@@ -1,7 +1,7 @@
 """The message queue, in SQLite.
 
 status: pending (held for Rob on the review page), approved (waiting to be spoken),
-played, rejected. Senders are stored only as a keyed hash (sender_hash), never as a number.
+playing (handed to FPP), played, rejected. Senders are stored only as a keyed hash (sender_hash), never as a number.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ CREATE INDEX IF NOT EXISTS ix_status ON messages(status, id);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
-STATUSES = ("pending", "approved", "played", "rejected")
+STATUSES = ("pending", "approved", "playing", "played", "rejected")
 
 
 def utcnow() -> datetime:

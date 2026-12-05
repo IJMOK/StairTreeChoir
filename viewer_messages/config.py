@@ -30,6 +30,14 @@ class Config:
     per_sender_daily: int = 3          # and at most 3 a day
     max_waiting: int = 20              # approved but not yet played; beyond this, "busy"
     duplicate_hours: int = 24          # the same text again within this is refused
+    # Playback on FPP (playback.py). OFF until Rob has watched a test outside show night.
+    fpp_enabled: bool = False
+    fpp_host: str = "192.168.0.220"
+    fpp_password: str = ""
+    fpp_playlists: tuple[str, ...] = ("Show", "Waiting", "Village Special", "Saturday Special")
+    fpp_never: tuple[str, ...] = ("Waiting Asleep",)   # checked first: these never take a message
+    fpp_poll_s: float = 5.0
+    inflight_timeout_s: float = 900.0  # a long song plus slack
     db_path: str = "/data/messages.sqlite3"
     admin_from: tuple[str, ...] = ("172.30.32.2",)  # HA ingress proxy; the review page is ingress-only
 
@@ -41,6 +49,7 @@ class Config:
         cfg = cls(**{k: v for k, v in data.items() if k in known})
         cfg.shared_secret = cfg.shared_secret or os.environ.get("VIEWER_MESSAGES_SECRET", "")
         cfg.anthropic_api_key = cfg.anthropic_api_key or os.environ.get("ANTHROPIC_API_KEY", "")
-        if isinstance(cfg.admin_from, list):
-            cfg.admin_from = tuple(cfg.admin_from)
+        for name in ("admin_from", "fpp_playlists", "fpp_never"):
+            if isinstance(getattr(cfg, name), list):
+                setattr(cfg, name, tuple(getattr(cfg, name)))
         return cfg

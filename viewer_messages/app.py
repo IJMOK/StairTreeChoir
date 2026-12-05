@@ -18,15 +18,19 @@ from __future__ import annotations
 import hmac
 import html
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
+from . import render
 from .config import Config
+from .fpp import FPP
 from .intake import handle, in_show_hours
 from .moderation import Moderator
+from .playback import Player, names
 from .store import Store, utcnow
 
 log = logging.getLogger("viewer_messages")
@@ -40,12 +44,27 @@ class Incoming(BaseModel):
 
 
 def create_app(cfg: Config | None = None, store: Store | None = None,
-               moderator: Moderator | None = None) -> FastAPI:
+               moderator: Moderator | None = None, audio_dir: Path | None = None) -> FastAPI:
     cfg = cfg or Config.load()
     store = store or Store(cfg.db_path)
     moderator = moderator or Moderator(cfg.anthropic_api_key, cfg.ai_model)
-    audio_dir = Path(cfg.db_path).parent / "audio" if cfg.db_path != ":memory:" else None
-    app = FastAPI(title="Stair Tree Choir messages", docs_url=None, redoc_url=None, openapi_url=None)
+    if audio_dir is None and cfg.db_path != ":memory:":
+        audio_dir = Path(cfg.db_path).parent / "audio"
+    player = Player(cfg, store, FPP(cfg.fpp_host, cfg.fpp_password), audio_dir) if audio_dir else None
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        if cfg.fpp_enabled and player:
+            log.info("FPP playback ON (%s)", cfg.fpp_host)
+            player.start()
+        else:
+            log.info("FPP playback off")
+        yield
+        if player:
+            player.stop()
+
+    app = FastAPI(title="Stair Tree Choir messages", docs_url=None, redoc_url=None, openapi_url=None,
+                  lifespan=lifespan)
 
     def phone_only(x_shared_secret: str = Header(default="")) -> None:
         if not cfg.shared_secret or not hmac.compare_digest(x_shared_secret, cfg.shared_secret):
@@ -59,7 +78,9 @@ def create_app(cfg: Config | None = None, store: Store | None = None,
     @app.get("/health")
     def health() -> dict:
         return {"ok": True, "show_hours": in_show_hours(cfg, utcnow()),
-                "waiting": store.count_status("approved"), "held": store.count_status("pending")}
+                "waiting": store.count_status("approved"), "held": store.count_status("pending"),
+                "fpp_playback": cfg.fpp_enabled,
+                "in_flight": player.inflight.msg_id if player and player.inflight else None}
 
     @app.post("/api/message", dependencies=[Depends(phone_only)])
     def message(msg: Incoming) -> dict:
@@ -75,11 +96,18 @@ def create_app(cfg: Config | None = None, store: Store | None = None,
         body = await request.body()
         if len(body) > MAX_WAV_BYTES or body[:4] != b"RIFF" or body[8:12] != b"WAVE":
             raise HTTPException(status_code=400, detail="expected a WAV file under 5 MB")
-        if audio_dir is not None:
-            audio_dir.mkdir(parents=True, exist_ok=True)
-            (audio_dir / f"{msg_id}.wav").write_bytes(body)
-        log.info("audio for message %s: %d bytes", msg_id, len(body))
-        return {"ok": True}
+        if audio_dir is None:
+            return {"ok": True}
+        audio_dir.mkdir(parents=True, exist_ok=True)
+        wav = audio_dir / f"{msg_id}.wav"
+        wav.write_bytes(body)
+        try:
+            ms = render.render(row["text"], wav, audio_dir / f"{msg_id}.fseq", names(msg_id)[2], seed=msg_id)
+        except Exception as e:
+            log.error("render of message %s failed: %s", msg_id, e)
+            raise HTTPException(status_code=422, detail="couldn't read that WAV")
+        log.info("audio for message %s: %d bytes, sequence %.1f s", msg_id, len(body), ms / 1000)
+        return {"ok": True, "seconds": ms / 1000}
 
     @app.get("/", response_class=HTMLResponse, dependencies=[Depends(admin_only)])
     def review() -> str:
@@ -87,7 +115,7 @@ def create_app(cfg: Config | None = None, store: Store | None = None,
         rows = []
         for r in store.recent(150):
             buttons = ""
-            if r["status"] in ("pending", "approved"):
+            if r["status"] in ("pending", "approved"):  # not "playing": FPP already has it
                 buttons += f'<button name="action" value="reject">Reject</button>'
             if r["status"] in ("pending", "rejected"):
                 buttons += f'<button name="action" value="approve">Approve</button>'
