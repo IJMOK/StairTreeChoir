@@ -1,0 +1,41 @@
+# Home Assistant add-on: Stair Tree Choir viewer messages (docs/viewer-messages.md).
+# Install as a local add-on: copy this folder (after `python -m tools.addon_bundle`) to /addons on the Pi 5.
+name: Stair Tree Choir messages
+version: "0.1.0"
+slug: stair_tree_messages
+description: Viewers' messages for the singing trees - filter, queue and review
+arch:
+  - aarch64
+init: false
+startup: application
+boot: auto
+ingress: true            # the review page opens inside Home Assistant (sidebar), behind HA's login
+ingress_port: 8099
+panel_icon: mdi:message-text
+panel_title: Tree messages
+ports:
+  8099/tcp: 8099         # the phone posts here on the LAN (shared-secret header)
+ports_description:
+  8099/tcp: Message API for the phone
+options:
+  shared_secret: ""
+  anthropic_api_key: ""
+  max_chars: 120
+  show_start: "16:00"
+  show_end: "21:00"
+  auto_approve: true
+  ai_moderation: true
+  per_sender_gap_min: 10
+  per_sender_daily: 3
+  max_waiting: 20
+schema:
+  shared_secret: password
+  anthropic_api_key: password
+  max_chars: int(20,300)
+  show_start: match(^\d\d:\d\d$)
+  show_end: match(^\d\d:\d\d$)
+  auto_approve: bool
+  ai_moderation: bool
+  per_sender_gap_min: int(0,240)
+  per_sender_daily: int(1,50)
+  max_waiting: int(1,200)

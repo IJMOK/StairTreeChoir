@@ -1,0 +1,3 @@
+# Unverified: check this base image tag exists on ghcr.io before the first build on the Pi.
+build_from:
+  aarch64: ghcr.io/home-assistant/aarch64-base-python:3.13-alpine3.21
