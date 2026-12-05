@@ -122,3 +122,9 @@ The same G-code checked as if cut by a 0.95 or a 1.05 cutter keeps every net and
 - **The fixing hole inset (2.0)** is the tree box's `pb_hole_in`. Nobody has measured it. Check one protoboard's hole centres (66 × 46 apart) before cutting.
 - **JD's pins** in a 1.4 hole, and header pins in the 1.0 holes. Drill a scrap first if unsure.
 - **C1's can** (assumed 6.3 dia, 2.5 lead pitch) clears R1. **R2** standing (10mm or so) clears the Mini560's lower end: the Mini560's exact footprint above the board isn't measured.
+
+## First panel milled (reported 5 Dec 2026): lessons for v2
+
+- **Fine tracks failed.** The thinnest tracks and the slivers of copper left between isolation passes were very slim: they milled poorly and the copper flaked off the FR4. In v2, set a minimum copper width (tracks and any leftover sliver) well above the cutter's wobble. Widen tracks wherever there's room, and get the generator to flag or remove any copper narrower than the minimum instead of leaving it.
+- **No solder mask, so the pads need defining.** Bare copper all round means solder runs along tracks and into the pour. Each pad needs a clear edge so the solder stays on it: isolate every pad from the track or pour with a cut ring or a neck where it joins, and keep tracks off pads except through a short narrow neck. Tinning the pads only, or a UV mask, are the other options.
+- Change the constants in `tools/gen_pcb.py` and regenerate. Never edit the `.nc` files by hand.
