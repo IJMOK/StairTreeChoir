@@ -31,6 +31,7 @@ class Config:
     max_waiting: int = 20              # approved but not yet played; beyond this, "busy"
     duplicate_hours: int = 24          # the same text again within this is refused
     # Playback on FPP (playback.py). OFF until Rob has watched a test outside show night.
+    notify_service: str = "notify.mobile_app_pixel_8a"   # Rob's phone only: a message is held for him
     fpp_enabled: bool = False
     fpp_host: str = "192.168.0.220"
     fpp_password: str = ""

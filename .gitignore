@@ -20,3 +20,4 @@ cad/previews/*.tmp.png
 .env
 ha-addon/stair_tree_messages/viewer_messages/
 phone-app/build/
+phone-app/libs/

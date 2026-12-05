@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import json
 import pytest
 
 pytest.importorskip("fastapi")
@@ -214,7 +215,36 @@ def test_review_page_is_ingress_only():
     assert TestClient(app).get("/").status_code == 403
 
 
+def tone_wav(seconds: float, rate: int = 24000) -> bytes:
+    import io, math, wave
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"".join(int(8000 * math.sin(2 * math.pi * 200 * i / rate)).to_bytes(2, "little", signed=True)
+                               for i in range(int(seconds * rate))))
+    return buf.getvalue()
+
+
+def test_scene_lines():
+    from viewer_messages import scene
+    cast = scene.load_cast()
+    assert set(cast) == {"Holly", "Ivy", "Noel", "Jingle", "Bramble", "Pip"}
+    assert len({v.sid for v in cast.values()}) == 6                      # six different voices
+    for msg_id in range(1, 13):
+        lines = scene.lines(msg_id, "Merry Christmas all", cast)
+        assert lines == scene.lines(msg_id, "Merry Christmas all", cast)  # the phone and add-on agree
+        assert lines[1]["text"] == "Merry Christmas all" and 3 <= len(lines) <= 4
+        assert lines[1]["character"] == scene.READERS[msg_id % 6]
+        assert len({ln["character"] for ln in lines}) == len(lines)        # nobody speaks twice
+        assert [ln["n"] for ln in lines] == list(range(len(lines)))
+        assert all(ln["slot"] == cast[ln["character"]].slot for ln in lines)
+
+
 def test_hand_approved_messages_ask_the_phone_for_a_voice(monkeypatch, tmp_path):
+    from tools.check_render import read_fseq
+    from viewer_messages import render, scene
     monkeypatch.setattr("viewer_messages.intake.utcnow", lambda: SHOW)
     store = Store(":memory:")
     store.set_setting("auto_approve", "0")
@@ -224,11 +254,46 @@ def test_hand_approved_messages_ask_the_phone_for_a_voice(monkeypatch, tmp_path)
     assert c.get("/api/audio-needed").status_code == 401
     assert c.get("/api/audio-needed", headers=h).json() == []                 # held: nothing to say yet
     store.set_status(msg_id, "approved", "by hand", "rob")
-    assert c.get("/api/audio-needed", headers=h).json() == [{"id": msg_id, "speak": "Hello trees"}]
+    todo = c.get("/api/audio-needed", headers=h).json()
+    assert [t["id"] for t in todo] == [msg_id]
+    lines = todo[0]["lines"]
+    assert lines == scene.lines(msg_id, "Hello trees", scene.load_cast())
     assert c.get(f"/api/message/{msg_id}/audio", headers=h).status_code == 404
-    (tmp_path / f"{msg_id}.wav").write_bytes(b"RIFF....WAVE")
+    assert c.post(f"/api/message/{msg_id}/line/9", content=tone_wav(0.5), headers=h).status_code == 404
+    for ln in lines[:-1]:
+        r = c.post(f"/api/message/{msg_id}/line/{ln['n']}", content=tone_wav(1.0), headers=h)
+        assert r.json() == {"ok": True, "complete": False}
+    assert [ln["n"] for ln in c.get("/api/audio-needed", headers=h).json()[0]["lines"]] == [lines[-1]["n"]]
+    r = c.post(f"/api/message/{msg_id}/line/{lines[-1]['n']}", content=tone_wav(1.0), headers=h).json()
+    assert r["complete"] and r["seconds"] > len(lines)
     assert c.get("/api/audio-needed", headers=h).json() == []
-    r = c.get(f"/api/message/{msg_id}/audio", headers=h)
-    assert r.status_code == 200 and r.content == b"RIFF....WAVE"
+    assert not list(tmp_path.glob("*.line*.wav"))                            # the pieces are tidied away
+    wav = c.get(f"/api/message/{msg_id}/audio", headers=h)
+    assert wav.status_code == 200 and wav.content[:4] == b"RIFF"
     assert c.get(f"/api/message/{msg_id}/audio").status_code == 401
     assert c.get(f"/api/message/{msg_id}/other", headers=h).status_code == 404
+    # only the speaker's mouth moves: during the first line (Holly, slot 1) the other mouths rest
+    raw, ch, n, step = read_fseq(tmp_path / f"{msg_id}.fseq")
+    speaker = lines[0]["slot"] - 1
+    mouth = list(render.MOUTH_WIDE) + list(render.MOUTH_SMALL)
+    def lit(frame, slot):
+        base = frame * ch + slot * render.TREE_CH
+        return {node for node in mouth if raw[base + (node - 1) * 3]}
+    first_line = range(render.LEAD_IN_MS // step + 2, render.LEAD_IN_MS // step + 18)
+    assert any(lit(f, speaker) for f in first_line)
+    assert all(not lit(f, s) for f in first_line for s in range(6) if s != speaker)
+
+
+def test_held_messages_notify_rob_only(monkeypatch):
+    from viewer_messages import notify
+    sent = []
+    monkeypatch.setattr("urllib.request.urlopen", lambda req, timeout: sent.append(req) or __import__("io").BytesIO(b"[]"))
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    assert notify.held("notify.mobile_app_pixel_8a", 4, "Hi", "held") is None       # not in HA: off
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
+    assert notify.held("", 4, "Hi", "held") is None                                  # blank: off
+    notify.held("notify.mobile_app_pixel_8a", 4, "Hi trees", "AI check unavailable").join()
+    (req,) = sent
+    assert req.full_url == "http://supervisor/core/api/services/notify/mobile_app_pixel_8a"
+    body = json.loads(req.data)
+    assert "Hi trees" in body["message"] and body["data"]["clickAction"] == notify.PANEL

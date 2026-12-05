@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 import random
+import wave
 from pathlib import Path
 
 from . import fseq, lipsync
@@ -59,13 +60,20 @@ def _blinks(frames: int, rng: random.Random) -> set[int]:
 
 
 def frames_for(phonemes: list[str], seed: int = 0) -> list[bytes]:
+    """Every tree mouths the same phonemes."""
+    return frames_for_tracks([phonemes] * SLOTS, seed)
+
+
+def frames_for_tracks(tracks: list[list[str]], seed: int = 0) -> list[bytes]:
+    """One phoneme track per tree (all the same length), framed by the lead-in and lead-out."""
     lead_in, lead_out = LEAD_IN_MS // STEP_MS, LEAD_OUT_MS // STEP_MS
-    seq = ["rest"] * lead_in + phonemes + ["rest"] * lead_out
-    n = len(seq)
+    seqs = [["rest"] * lead_in + list(t) + ["rest"] * lead_out for t in tracks]
+    seqs += [["rest"] * len(seqs[0])] * (SLOTS - len(seqs))
+    n = len(seqs[0])
     rng = random.Random(seed)
     blinks = {s: _blinks(n, rng) for s in range(SLOTS)}
     out = []
-    for f, ph in enumerate(seq):
+    for f in range(n):
         fade = min(1.0, f / lead_in, (n - 1 - f) / lead_out) if lead_in and lead_out else 1.0
         fade = max(0.0, fade)
         breathe = 0.75 + 0.25 * math.sin(2 * math.pi * f * STEP_MS / 3000)
@@ -82,15 +90,32 @@ def frames_for(phonemes: list[str], seed: int = 0) -> list[bytes]:
             if f not in blinks[s]:
                 for node in EYES:
                     put(node, EYE_RGB)
-            for node in SHAPES.get(ph, SHAPES["rest"]):
+            for node in SHAPES.get(seqs[s][f], SHAPES["rest"]):
                 put(node, MOUTH_RGB)
         out.append(bytes(frame))
     return out
 
 
 def render(text: str, wav_path: Path, out_path: Path, media_name: str = "", seed: int = 0) -> int:
-    """Write the message's .fseq; returns its length in ms (lead-in + speech + lead-out)."""
+    """Write the message's .fseq (every tree says it); returns its length in ms (lead-in + speech + lead-out).
+    The WAV gets LEAD_IN_MS of silence added at the front, so the voice starts as the mouths do."""
     phonemes = lipsync.timeline(text, wav_path, STEP_MS)
-    frames = frames_for(phonemes, seed)
+    pad_start(wav_path, LEAD_IN_MS)
+    return render_tracks([phonemes] * SLOTS, out_path, media_name, seed)
+
+
+def render_tracks(tracks: list[list[str]], out_path: Path, media_name: str = "", seed: int = 0) -> int:
+    """Write an .fseq from one mouth track per tree (its WAV must already start with LEAD_IN_MS of silence)."""
+    frames = frames_for_tracks(tracks, seed)
     out_path.write_bytes(fseq.build(frames, CHANNELS, STEP_MS, media_name))
     return len(frames) * STEP_MS
+
+
+def pad_start(wav_path: Path, ms: int) -> None:
+    """Put `ms` of silence at the front of a WAV, in place."""
+    with wave.open(str(wav_path)) as w:
+        params, data = w.getparams(), w.readframes(w.getnframes())
+    silence = bytes(params.nchannels * params.sampwidth * (params.framerate * ms // 1000))
+    with wave.open(str(wav_path), "wb") as w:
+        w.setparams(params)
+        w.writeframes(silence + data)

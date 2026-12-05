@@ -3,7 +3,10 @@
 Phone (LAN, X-Shared-Secret header):
   POST /api/message            {source, sender, text} -> {id, status, reply, speak}
   POST /api/message/{id}/audio the WAV the phone made of `speak` (Google TTS), raw body
-  GET  /api/audio-needed       approved messages still without a WAV -> [{id, speak}] (the phone polls)
+  GET  /api/audio-needed       approved messages still without a voice -> [{id, lines: [{n, character,
+                               text, sid, speed}]}], the scene's lines still to record (the phone polls)
+  POST /api/message/{id}/line/{n}  one line's WAV (Kokoro on the phone); the last one makes the
+                               message's WAV and .fseq (scene.py)
   GET  /api/message/{id}/audio|sequence   download the WAV or rendered .fseq (checking on a PC)
 Anyone:
   GET  /health
@@ -27,7 +30,7 @@ from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from . import render
+from . import notify, render, scene
 from .config import Config
 from .fpp import FPP
 from .intake import handle, in_show_hours
@@ -52,6 +55,7 @@ def create_app(cfg: Config | None = None, store: Store | None = None,
     moderator = moderator or Moderator(cfg.anthropic_api_key, cfg.ai_model)
     if audio_dir is None and cfg.db_path != ":memory:":
         audio_dir = Path(cfg.db_path).parent / "audio"
+    cast = scene.load_cast()
     player = Player(cfg, store, FPP(cfg.fpp_host, cfg.fpp_password), audio_dir) if audio_dir else None
 
     @asynccontextmanager
@@ -87,6 +91,8 @@ def create_app(cfg: Config | None = None, store: Store | None = None,
     @app.post("/api/message", dependencies=[Depends(phone_only)])
     def message(msg: Incoming) -> dict:
         out = handle(cfg, store, moderator, source=msg.source, sender=msg.sender, text=msg.text)
+        if out.status == "pending" and out.id is not None:
+            notify.held(cfg.notify_service, out.id, store.get(out.id)["text"], out.reason)
         log.info("message %s from %s: %s (%s)", out.id, msg.source, out.status, out.reason)  # no sender, no text
         return {"id": out.id, "status": out.status, "reply": out.reply, "speak": out.speak}
 
@@ -111,13 +117,51 @@ def create_app(cfg: Config | None = None, store: Store | None = None,
         log.info("audio for message %s: %d bytes, sequence %.1f s", msg_id, len(body), ms / 1000)
         return {"ok": True, "seconds": ms / 1000}
 
+    def line_wav(msg_id: int, n: int) -> Path:
+        return audio_dir / f"{msg_id}.line{n}.wav"
+
     @app.get("/api/audio-needed", dependencies=[Depends(phone_only)])
     def audio_needed() -> list[dict]:
-        """Approved messages with no voice yet (e.g. approved by hand on the review page): the phone polls this."""
+        """Approved messages with no voice yet: the scene lines the phone still has to record."""
         if audio_dir is None:
             return []
-        rows = store.db.execute("SELECT id, text FROM messages WHERE status = 'approved' ORDER BY id LIMIT 20")
-        return [{"id": r["id"], "speak": r["text"]} for r in rows if not (audio_dir / f"{r['id']}.wav").exists()][:5]
+        out = []
+        for r in store.db.execute("SELECT id, text FROM messages WHERE status = 'approved' ORDER BY id LIMIT 20"):
+            if (audio_dir / f"{r['id']}.wav").exists():
+                continue
+            todo = [ln for ln in scene.lines(r["id"], r["text"], cast) if not line_wav(r["id"], ln["n"]).exists()]
+            out.append({"id": r["id"], "lines": todo})
+        return out[:3]
+
+    @app.post("/api/message/{msg_id}/line/{n}", dependencies=[Depends(phone_only)])
+    async def line_audio(msg_id: int, n: int, request: Request) -> dict:
+        row = store.get(msg_id)
+        if row is None or row["status"] != "approved" or audio_dir is None:
+            raise HTTPException(status_code=409, detail="not an approved message")
+        script = scene.lines(msg_id, row["text"], cast)
+        if not 0 <= n < len(script):
+            raise HTTPException(status_code=404, detail="no such line")
+        body = await request.body()
+        if len(body) > MAX_WAV_BYTES or body[:4] != b"RIFF" or body[8:12] != b"WAVE":
+            raise HTTPException(status_code=400, detail="expected a WAV file under 5 MB")
+        audio_dir.mkdir(parents=True, exist_ok=True)
+        line_wav(msg_id, n).write_bytes(body)
+        paths = [line_wav(msg_id, ln["n"]) for ln in script]
+        if not all(p.exists() for p in paths):
+            return {"ok": True, "complete": False}
+        wav, seq = audio_dir / f"{msg_id}.wav", audio_dir / f"{msg_id}.fseq"
+        try:
+            tracks = scene.assemble(script, paths, wav, cast, render.LEAD_IN_MS, render.STEP_MS, render.SLOTS)
+            ms = render.render_tracks(tracks, seq, names(msg_id)[2], seed=msg_id)
+        except Exception as e:
+            log.error("scene for message %s failed: %s", msg_id, e)
+            wav.unlink(missing_ok=True)
+            line_wav(msg_id, n).unlink(missing_ok=True)
+            raise HTTPException(status_code=422, detail="couldn't read that WAV")
+        for p in paths:
+            p.unlink(missing_ok=True)
+        log.info("scene for message %s: %d lines, sequence %.1f s", msg_id, len(script), ms / 1000)
+        return {"ok": True, "complete": True, "seconds": ms / 1000}
 
     @app.get("/api/message/{msg_id}/{kind}", dependencies=[Depends(phone_only)])
     def download(msg_id: int, kind: str) -> FileResponse:

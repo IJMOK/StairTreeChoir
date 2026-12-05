@@ -33,9 +33,10 @@ import java.util.concurrent.TimeUnit;
 /** One message at a time, on a worker thread:
  *  1. POST {source, sender, text} to the add-on (X-Shared-Secret)
  *  2. send its reply back through WhatsApp's own reply action
- *  3. if approved, speak `speak` to a WAV with the phone's TTS (Google voices) and upload it.
- *  Every 15 s it also asks the add-on for approved messages still without a voice (approved by hand
- *  on the review page) and does step 3 for them. */
+ *  3. voice it: ask the add-on which scene lines need recording (/api/audio-needed: Holly announces,
+ *     a character reads, others react), speak each in its character's Kokoro voice and upload it.
+ *  Step 3 also runs every 15 s, for messages Rob approves by hand on the review page.
+ *  (Android's own TTS is kept only for the voice tests on the settings screen.) */
 final class Relay {
     private static Relay instance;
     private final Context ctx;
@@ -43,6 +44,7 @@ final class Relay {
     private final ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor();
     private final Map<Integer, Integer> failures = new HashMap<>();   // id -> failed attempts (worker thread only)
     private boolean polling;
+    private Kokoro kokoro;
     private TextToSpeech tts;
     private volatile boolean ttsReady;
 
@@ -80,18 +82,41 @@ final class Relay {
                 int id = m.getInt("id");
                 Integer failed = failures.get(id);
                 if (failed != null && failed >= 3) continue;
-                String line = "msg " + id + " approved by hand";
+                long t0 = System.currentTimeMillis();
+                String line = "msg " + id;
                 try {
-                    line += ", " + speakAndUpload(String.valueOf(id), m.getString("speak"), secret);
-                } catch (Exception e) {
+                    line += ": " + recordScene(id, m.getJSONArray("lines"), secret);
+                    line += " in " + (System.currentTimeMillis() - t0) / 100 / 10.0 + " s";
+                } catch (Throwable e) {   // Throwable: a missing native library is an Error
                     failures.put(id, failed == null ? 1 : failed + 1);
-                    line += ", audio FAILED (" + e.getClass().getSimpleName() + " " + safe(e.getMessage()) + ")";
+                    line += ", voice FAILED (" + e.getClass().getSimpleName() + " " + safe(e.getMessage()) + ")";
                 }
                 Prefs.log(ctx, line);
             }
         } catch (Exception e) {
             android.util.Log.w("StairTreeInbox", "poll: " + e);   // add-on down etc.: quietly try again
         }
+    }
+
+    /** Speak each scene line in its character's voice and upload it; the add-on joins them. */
+    private String recordScene(int id, JSONArray lines, String secret) throws Exception {
+        if (kokoro == null) kokoro = new Kokoro(ctx);
+        if (!kokoro.available()) throw new Exception("Kokoro model not on the phone");
+        StringBuilder who = new StringBuilder();
+        String result = "";
+        for (int j = 0; j < lines.length(); j++) {
+            JSONObject ln = lines.getJSONObject(j);
+            File wav = new File(ctx.getCacheDir(), "line.wav");
+            if (!kokoro.speak(ln.getString("text"), ln.getInt("sid"), (float) ln.getDouble("speed"), wav)) {
+                throw new Exception("Kokoro made no audio");
+            }
+            byte[] data = readAll(wav);
+            wav.delete();
+            result = http("POST", "/api/message/" + id + "/line/" + ln.getInt("n"), "audio/wav", data, secret);
+            who.append(j == 0 ? "" : ", ").append(ln.getString("character"));
+        }
+        boolean complete = !result.isEmpty() && new JSONObject(result).optBoolean("complete");
+        return who + (complete ? ": scene done" : ": lines sent");
     }
 
     /** The same line in every offline English voice (or every UK network voice), into
@@ -155,17 +180,8 @@ final class Relay {
 
         if (!replyText.isEmpty() && sendReply(reply, replyText)) line += ", replied";
 
-        if (id != null && !speak.isEmpty()) line += ", " + speakAndUpload(id, speak, secret);
         Prefs.log(ctx, line);
-    }
-
-    private String speakAndUpload(String id, String speak, String secret) throws Exception {
-        File wav = speakToFile(speak, "msg-" + id);
-        if (wav == null) throw new Exception("speech failed");
-        byte[] data = readAll(wav);
-        wav.delete();
-        http("POST", "/api/message/" + id + "/audio", "audio/wav", data, secret);
-        return "audio " + data.length / 1024 + " KB";
+        if (id != null && !speak.isEmpty()) pollAudio();   // approved on arrival: voice it now
     }
 
     private boolean sendReply(Notification.Action action, String text) {
