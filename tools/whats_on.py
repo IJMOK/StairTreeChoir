@@ -136,7 +136,7 @@ def render(lengths: dict[str, float]) -> str:
         "",
         "## Meet the choir",
         "",
-        "Left to right: **Holly** (the conductor, bossy), **Ivy** (agrees with Holly), **Noel** (the tenor, holds every "
+        "From the right: **Holly** (the conductor, bossy), **Ivy** (agrees with Holly), **Noel** (the tenor, holds every "
         "note too long), **Jingle** (very excited), **Bramble** (very sleepy) and **Pip** (the smallest, terrible jokes). "
         "More about them: [backstory.md](backstory.md).",
         "",
