@@ -36,7 +36,7 @@ Audio: USB sound card → XH-M541 amp (TPA3116D2) → speakers, at the player.
 Addressing
 Tree IDs 1–14 are physical: hostname stairtree-NN, reserved address 192.168.0.(220+NN) on Rob's home network (DHCP on the Zyxel OpenWrt .3, gateway .1). Rob, 2 Dec 2026: every site's trees come online on this original (home) network, as Site A does; the old per-site 192.168.8.x routers are dropped. Players: Site A .220, B .217, C .218, D .219. Every tree's WLED stays on DHCP and the address is a reservation on the Zyxel (Rob, 21 Nov 2026: a static IP set in WLED would strand a tree on any other network), so a tree works on any network.
 Site A exception (Rob, 11 Nov 2026): the Cudy extends Rob's home network and the player plugs into it, so Site A runs on 192.168.0.x: tree NN at 192.168.0.(220+NN), FPP at .220, gateway the Huawei B818 at .1. The trees stay on DHCP and get those addresses from reservations on the Zyxel OpenWrt (192.168.0.3), which hands out the home network's addresses (pool .6–.200). A site's addressing lives in data/sites.json ("network"); tools/gen_site_wiring.ip() is the one place it's computed.
-Sequence slots 1–6 are the 6 trees in the xLights sequence. Each site's config maps slots to tree IDs (data/sites.json, M5); a 2-tree site uses slots 1–2, a 4-tree site slots 1–4.
+Sequence slots 1–6 are the 6 trees in the xLights sequence. Slot 1 is on the right as you face the trees and slot 6 on the left (Rob, 5 Dec 2026; the xLights layout: StairTree1 has the largest X). Anything that turns a tree towards another (gaze, "look right") must follow this. Each site's config maps slots to tree IDs (data/sites.json, M5); a 2-tree site uses slots 1–2, a 4-tree site slots 1–4.
 
 Channel map (6-tree sequence)
     Value

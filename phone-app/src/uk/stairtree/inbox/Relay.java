@@ -107,7 +107,8 @@ final class Relay {
         for (int j = 0; j < lines.length(); j++) {
             JSONObject ln = lines.getJSONObject(j);
             File wav = new File(ctx.getCacheDir(), "line.wav");
-            if (!kokoro.speak(ln.getString("text"), ln.getInt("sid"), (float) ln.getDouble("speed"), wav)) {
+            if (!kokoro.speak(ln.getString("text"), ln.getInt("sid"), (float) ln.getDouble("speed"),
+                    ln.optString("lang", "en-gb"), wav)) {
                 throw new Exception("Kokoro made no audio");
             }
             byte[] data = readAll(wav);

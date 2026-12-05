@@ -240,6 +240,10 @@ def test_scene_lines():
         assert len({ln["character"] for ln in lines}) == len(lines)        # nobody speaks twice
         assert [ln["n"] for ln in lines] == list(range(len(lines)))
         assert all(ln["slot"] == cast[ln["character"]].slot for ln in lines)
+        assert all(ln["lang"] in ("en-gb", "en-us") for ln in lines)
+    assert all("Shh" not in a for a in scene.ANNOUNCE)
+    assert scene.speakable("Shhh! Merry Christmas, shh") == "shush! Merry Christmas, shush"
+    assert scene.speakable("Shush and Sheila") == "Shush and Sheila"
 
 
 def test_hand_approved_messages_ask_the_phone_for_a_voice(monkeypatch, tmp_path):

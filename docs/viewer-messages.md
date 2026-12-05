@@ -1,16 +1,18 @@
 # Viewer messages
 
-People send the trees a message and the trees say it between songs, every mouth moving. WhatsApp first;
+People send the trees a message and the choir performs it between songs, as a little scene in the characters' voices. WhatsApp first;
 SMS and a QR-code web form can use the same endpoint later. Discovery and what changed from Rob's
 original plan: [viewer-messages-discovery.md](viewer-messages-discovery.md). The phone: [phone.md](phone.md).
 
 ## Decisions (Rob, 5 Dec 2026)
 
 - The service runs as a **Home Assistant add-on on the Pi 5** (ha-addon/stair_tree_messages/).
-- **Text-to-speech on the phone** with Google's voices, by our own small app ([phone-app.md](phone-app.md));
-  no Tasker (no Google account on the phone), no Piper or ElevenLabs here.
+- **Voices made on the phone**, by our own small app ([phone-app.md](phone-app.md)); no Tasker (no Google
+  account on the phone). Google's voices sounded robotic, so (later on 5 Dec) **Kokoro** v1.0, the full
+  model, run on the phone by sherpa-onnx: **one voice per character**, cast by Rob from auditions (below).
+- **A message is a scene**: Holly announces it, one character reads it (taking turns), one or two react.
+- **Rob gets a notification** (his phone only, `notify.mobile_app_pixel_8a`) when a message is held for him.
 - **Auto-approve** once every filter passes; Rob can turn that off on the review page.
-- **All trees speak** every message.
 - **120 characters** at most; messages taken in **show hours only, 4pm to 9pm**.
 - **Heavy-duty filtering** (below).
 
@@ -22,12 +24,14 @@ WhatsApp on the Pixel 8a (192.168.0.92)
         ▼
 Add-on on the Pi 5 (port 8099)
   ├─ show hours → rate limit → word filter → duplicate → queue full → AI check
-  └─ reply {id, status, reply, speak}
+  └─ reply {id, status, reply}; held → notification to Rob, who approves on the review page
         ▼
-The app: sends `reply` back through WhatsApp's quick-reply; if approved, speaks `speak` to a WAV (Google voice)
-  └─ POST /api/message/{id}/audio  (the WAV)
+The app: sends `reply` back through WhatsApp's quick-reply; then (and every 15 s, for hand-approved ones)
+  GET /api/audio-needed → the scene's lines {n, character, text, sid, speed, lang}
+  └─ Kokoro speaks each line in its character's voice → POST /api/message/{id}/line/{n}
         ▼
-Add-on: Rhubarb lip-sync → mouth frames for all 6 slots → .fseq v2 + WAV   (phase 4)
+Add-on (scene.py): joins the lines (beep filter, each character's pitch), a mouth track per tree
+  (only the speaker's mouth moves) → .fseq v2 + WAV
   └─ upload to FPP (.220), insert after the current song                     (phase 5)
 ```
 
@@ -72,15 +76,38 @@ come through ingress, so it isn't open on the LAN.
 | 6 Forwarding | phone app reads WhatsApp + replies (built 5 Dec); end-to-end test once WhatsApp is registered | |
 | 7 Hardening | health checks (phone, service, FPP) in HA; phone battery/heat via adb | |
 
+## The voices and the scene
+
+Cast by Rob, 5 Dec 2026, from previews/auditions/ (data/voices.json, "kokoro"; sid = the speaker number
+in sherpa-onnx's kokoro-multi-lang-v1_0, sorted voice names from af_alloy 0):
+
+| Slot | Character | Kokoro voice | Speed | Pitch | Pronunciation |
+|---|---|---|---|---|---|
+| 1 (right) | Holly | bf_emma (21) | 0.95 | 0 | British |
+| 2 | Ivy | bf_isabella (22) | 1.0 | 0 | British |
+| 3 | Noel | bm_fable (25) | 0.95 | 0 | British |
+| 4 | Jingle | am_puck (18) | 1.2 | +1 | American |
+| 5 | Bramble | am_onyx (17) | 0.85 | −1 | American |
+| 6 (left) | Pip | af_jessica (4) | 1.05 | +3 | American |
+
+- The scene (viewer_messages/scene.py) is worked out from the message id and text alone, so the phone and
+  the add-on agree without storing it. Reactions are warm and general, to suit any message.
+- Pitch is applied on the add-on by resampling, so it also changes speed (Pip quicker, Bramble slower).
+- Kokoro reads "Shh" as letters: scene.speakable() turns it (and "psst") into words.
+- The int8 Kokoro model whines at 4.8 kHz (a fifth of 24 kHz); the phone now has the full model, and the
+  add-on notches 4.8 and 9.6 kHz anyway.
+- Phone timing: three lines in 7.7 s with the int8 model; the full model is slower (measure).
+
 ## Lip-sync and playback (phases 4-5)
 
 **No Rhubarb** (no ARM build for the add-on, and the words are already known): viewer_messages/lipsync.py
 turns the text into the tree's mouth shapes letter by letter (digraphs first: th, sh, ee, oo...), measures
 the WAV's loudness every 50 ms to find when the voice sounds and pauses, and spreads the shapes over the
-sounding frames, vowels holding longer. render.py draws all six trees (Rob: all trees speak) on the show's
+sounding frames, vowels holding longer. render.py draws all six trees, a mouth track each, on the show's
 channel map at the show's 50 ms frame: red mouth and white eyes as in the skits, a slowly breathing
 green outline, independent blinks, a 0.4 s fade up and 0.6 s down. fseq.py writes uncompressed FSEQ v2,
-checked by reading it back with tools/check_render.read_fseq. Google TTS's 24 kHz WAV is played as it is.
+checked by reading it back with tools/check_render.read_fseq. The WAV starts with the same 0.4 s of
+silence as the fade-up, so voice and mouths start together.
 
 **Playback** (playback.py, FPP calls in fpp.py, checked against FPP 10.4's source on GitHub, 5 Dec 2026):
 - `POST /api/command {"command": "Insert Playlist After Current", "args": [playlist, "-1", "-1", "false"]}`.

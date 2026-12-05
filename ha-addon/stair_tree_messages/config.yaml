@@ -1,7 +1,7 @@
 # Home Assistant add-on: Stair Tree Choir viewer messages (docs/viewer-messages.md).
 # Install as a local add-on: copy this folder (after `python -m tools.addon_bundle`) to /addons on the Pi 5.
 name: Stair Tree Choir messages
-version: "0.4.2"
+version: "0.5.0"
 slug: stair_tree_messages
 description: Viewers' messages for the singing trees - filter, queue and review
 arch:

@@ -15,6 +15,7 @@ import array
 import json
 import math
 import random
+import re
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,7 +31,7 @@ READERS = ("Ivy", "Noel", "Jingle", "Bramble", "Pip", "Holly")   # whose turn, b
 
 ANNOUNCE = (
     "Places, everyone! We've got a message!",
-    "Shh, everyone! A message has come in!",
+    "Shush, everyone! A message has come in!",
     "Ooh, a message! Quiet please!",
     "Attention, choir! We have a message.",
 )
@@ -52,6 +53,7 @@ class Voice:
     sid: int         # Kokoro speaker number
     speed: float
     pitch: float     # semitones, applied by assemble()
+    lang: str = "en-gb"   # pronunciation: en-gb or en-us (the American voices)
 
 
 def load_cast(path: Path | None = None) -> dict[str, Voice]:
@@ -59,12 +61,23 @@ def load_cast(path: Path | None = None) -> dict[str, Voice]:
     if src is None:
         raise FileNotFoundError("data/voices.json")
     chars = json.loads(src.read_text(encoding="utf-8"))["characters"]
-    return {name: Voice(name, c["slot"], k["sid"], float(k.get("speed", 1.0)), float(k.get("pitch", 0)))
+    return {name: Voice(name, c["slot"], k["sid"], float(k.get("speed", 1.0)), float(k.get("pitch", 0)),
+                        k.get("lang", "en-gb"))
             for name, c in chars.items() if (k := c.get("kokoro"))}
 
 
+# Kokoro spells some interjections out ("Shh" -> "S H H"): say them as words instead.
+SAY_AS = ((re.compile(r"\b[Ss][Hh]+\b"), "shush"), (re.compile(r"\b[Pp]s+t\b"), "psst"))
+
+
+def speakable(text: str) -> str:
+    for pattern, word in SAY_AS:
+        text = pattern.sub(word, text)
+    return text
+
+
 def lines(msg_id: int, text: str, cast: dict[str, Voice]) -> list[dict]:
-    """The scene: [{n, character, slot, text, sid, speed}] in speaking order."""
+    """The scene: [{n, character, slot, text, sid, speed, lang}] in speaking order."""
     rng = random.Random(f"{msg_id}:{text}")
     reader = READERS[msg_id % len(READERS)]
     announcer = ANNOUNCER if reader != ANNOUNCER else "Ivy"
@@ -76,7 +89,8 @@ def lines(msg_id: int, text: str, cast: dict[str, Voice]) -> list[dict]:
     out = []
     for n, (who, said) in enumerate(script):
         v = cast[who]
-        out.append({"n": n, "character": who, "slot": v.slot, "text": said, "sid": v.sid, "speed": v.speed})
+        out.append({"n": n, "character": who, "slot": v.slot, "text": speakable(said), "sid": v.sid,
+                    "speed": v.speed, "lang": v.lang})
     return out
 
 

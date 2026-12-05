@@ -40,7 +40,7 @@ Three different shows, so if you stay for more than one you'll see something new
 
 ## Meet the choir
 
-Left to right: **Holly** (the conductor, bossy), **Ivy** (agrees with Holly), **Noel** (the tenor, holds every note too long), **Jingle** (very excited), **Bramble** (very sleepy) and **Pip** (the smallest, terrible jokes). More about them: [backstory.md](backstory.md).
+From the right: **Holly** (the conductor, bossy), **Ivy** (agrees with Holly), **Noel** (the tenor, holds every note too long), **Jingle** (very excited), **Bramble** (very sleepy) and **Pip** (the smallest, terrible jokes). More about them: [backstory.md](backstory.md).
 
 ## Still to confirm
 
