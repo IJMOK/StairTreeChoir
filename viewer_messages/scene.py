@@ -91,6 +91,27 @@ def _read(path: Path) -> tuple[array.array, int]:
         return a, w.getframerate()
 
 
+TONES_HZ = (4800, 9600)   # Kokoro int8's steady whine (rate / 5 and its double at 24 kHz), heard as a beep
+
+
+def _notch(a: array.array, rate: int, f0: float, q: float = 25.0) -> array.array:
+    """Remove one steady tone (RBJ biquad notch), leaving the voice alone."""
+    if f0 >= rate / 2:
+        return a
+    w0 = 2 * math.pi * f0 / rate
+    alpha = math.sin(w0) / (2 * q)
+    a0 = 1 + alpha
+    b0, b1, b2 = 1 / a0, -2 * math.cos(w0) / a0, 1 / a0
+    a1, a2 = -2 * math.cos(w0) / a0, (1 - alpha) / a0
+    out = array.array("h", bytes(2 * len(a)))
+    x1 = x2 = y1 = y2 = 0.0
+    for i, x in enumerate(a):
+        y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        x2, x1, y2, y1 = x1, x, y1, y
+        out[i] = max(-32768, min(32767, int(y)))
+    return out
+
+
 def _repitch(a: array.array, semitones: float) -> array.array:
     """Resample so it plays `semitones` higher (and correspondingly faster); 0 leaves it alone."""
     if not semitones:
@@ -126,6 +147,8 @@ def assemble(script: list[dict], wavs: list[Path], out_wav: Path, cast: dict[str
             rate = r
         elif r != rate:
             raise ValueError("lines have different sample rates")
+        for hz in TONES_HZ:
+            a = _notch(a, rate, hz)
         pieces.append((line["slot"], _repitch(a, cast[line["character"]].pitch), line["text"]))
     per_frame = rate * frame_ms // 1000
     gap = array.array("h", bytes(2 * (rate * GAP_MS // 1000 // per_frame) * per_frame))

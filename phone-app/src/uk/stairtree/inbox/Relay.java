@@ -116,7 +116,7 @@ final class Relay {
             who.append(j == 0 ? "" : ", ").append(ln.getString("character"));
         }
         boolean complete = !result.isEmpty() && new JSONObject(result).optBoolean("complete");
-        return who + (complete ? ": scene done" : ": lines sent");
+        return who + (complete ? ": scene done" : ": lines sent") + " (" + kokoro.modelName() + ")";
     }
 
     /** The same line in every offline English voice (or every UK network voice), into

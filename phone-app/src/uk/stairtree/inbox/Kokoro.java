@@ -10,7 +10,8 @@ import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig;
 
 import java.io.File;
 
-/** Kokoro v1.0 (int8, multi-language) run on the phone by sherpa-onnx: one voice per character,
+/** Kokoro v1.0 (multi-language; the full model.onnx if present, else model.int8.onnx, whose
+ *  quantisation adds a 4.8 kHz whine) run on the phone by sherpa-onnx: one voice per character,
  *  chosen by speaker number (data/voices.json "kokoro"). The model lives in the app's own folder,
  *  Android/data/uk.stairtree.inbox/files/kokoro/ (pushed by tools/phone_voice_model.py), and is
  *  loaded once and kept, so each line takes a second or two. Call only from the worker thread. */
@@ -20,12 +21,22 @@ final class Kokoro {
 
     Kokoro(Context c) { dir = new File(c.getExternalFilesDir(null), "kokoro"); }
 
-    boolean available() { return new File(dir, "model.int8.onnx").exists(); }
+    boolean available() { return model() != null; }
+
+    String modelName() { File m = model(); return m == null ? "none" : m.getName(); }
+
+    private File model() {
+        for (String name : new String[]{"model.onnx", "model.int8.onnx"}) {
+            File f = new File(dir, name);
+            if (f.exists()) return f;
+        }
+        return null;
+    }
 
     private OfflineTts engine() {
         if (tts != null) return tts;
         OfflineTtsKokoroModelConfig k = new OfflineTtsKokoroModelConfig();
-        k.setModel(path("model.int8.onnx"));
+        k.setModel(model().getAbsolutePath());
         k.setVoices(path("voices.bin"));
         k.setTokens(path("tokens.txt"));
         k.setDataDir(path("espeak-ng-data"));

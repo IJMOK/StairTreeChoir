@@ -2,7 +2,7 @@
 
     python -m tools.phone_voice_model
 
-Downloads kokoro-int8-multi-lang-v1_0 (sherpa-onnx's tts-models release, ~130 MB, Apache-2.0) once
+Downloads kokoro-multi-lang-v1_0 (sherpa-onnx's tts-models release, ~330 MB, Apache-2.0) once
 into phone-app/libs/ (gitignored), unpacks it, and adb-pushes it to the app's own folder,
 Android/data/uk.stairtree.inbox/files/kokoro/. Install the app first (python -m tools.build_phone_app
 --install), so the folder belongs to it.
@@ -19,10 +19,10 @@ from pathlib import Path
 
 from tools.build_phone_app import LIBS
 
-NAME = "kokoro-int8-multi-lang-v1_0"
+NAME = "kokoro-multi-lang-v1_0"   # the full model (Rob, 5 Dec 2026): the int8 one whines at 4.8 kHz
 URL = f"https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/{NAME}.tar.bz2"
 PHONE_DIR = "/sdcard/Android/data/uk.stairtree.inbox/files/kokoro"
-NEEDED = ("model.int8.onnx", "voices.bin", "tokens.txt", "lexicon-gb-en.txt", "espeak-ng-data", "dict")
+NEEDED = ("model.onnx", "voices.bin", "tokens.txt", "lexicon-gb-en.txt", "espeak-ng-data", "dict")
 
 
 def adb() -> str:

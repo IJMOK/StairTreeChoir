@@ -84,7 +84,8 @@ class Moderator:
             log.warning("AI moderation: rate limited")
             return Verdict(None, "AI rate limited")
         except anthropic.APIStatusError as e:
-            log.warning("AI moderation: API error %s", e.status_code)
+            detail = (e.body or {}).get("error", {}).get("message", "") if isinstance(e.body, dict) else ""
+            log.warning("AI moderation: API error %s %s", e.status_code, detail[:300])
             return Verdict(None, f"AI error {e.status_code}")
         except anthropic.APIConnectionError:
             log.warning("AI moderation: no connection")
