@@ -235,91 +235,91 @@
       }
     },
     {
-      "tree": 1,
+      "tree": 6,
       "from": 46.0,
       "until": 47.8,
       "eyes": "left"
     },
     {
-      "tree": 1,
+      "tree": 6,
       "from": 47.8,
       "until": 49.6,
       "eyes": "down"
     },
     {
-      "tree": 1,
+      "tree": 6,
       "from": 49.6,
       "until": 51.4,
       "eyes": "right"
     },
     {
-      "tree": 2,
-      "from": 46.3,
-      "until": 48.1,
-      "eyes": "left"
-    },
-    {
-      "tree": 2,
-      "from": 48.1,
-      "until": 49.9,
-      "eyes": "down"
-    },
-    {
-      "tree": 2,
-      "from": 49.9,
-      "until": 51.7,
-      "eyes": "right"
-    },
-    {
-      "tree": 3,
+      "tree": 4,
       "from": 46.6,
       "until": 48.4,
       "eyes": "left"
     },
     {
-      "tree": 3,
+      "tree": 4,
       "from": 48.4,
       "until": 50.2,
       "eyes": "down"
     },
     {
-      "tree": 3,
+      "tree": 4,
       "from": 50.2,
       "until": 52.0,
       "eyes": "right"
     },
     {
-      "tree": 4,
+      "tree": 3,
       "from": 46.9,
       "until": 48.7,
       "eyes": "left"
     },
     {
-      "tree": 4,
+      "tree": 3,
       "from": 48.7,
       "until": 50.5,
       "eyes": "down"
     },
     {
-      "tree": 4,
+      "tree": 3,
       "from": 50.5,
       "until": 52.3,
       "eyes": "right"
     },
     {
-      "tree": 6,
+      "tree": 2,
+      "from": 47.2,
+      "until": 49.0,
+      "eyes": "left"
+    },
+    {
+      "tree": 2,
+      "from": 49.0,
+      "until": 50.8,
+      "eyes": "down"
+    },
+    {
+      "tree": 2,
+      "from": 50.8,
+      "until": 52.6,
+      "eyes": "right"
+    },
+    {
+      "tree": 1,
       "from": 47.5,
       "until": 49.3,
       "eyes": "left"
     },
     {
-      "tree": 6,
+      "tree": 1,
       "from": 49.3,
       "until": 51.1,
       "eyes": "down"
     },
     {
-      "tree": 6,
+      "tree": 1,
       "from": 51.1,
       "until": 52.9,
       "eyes": "right"

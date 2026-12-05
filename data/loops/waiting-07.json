@@ -30,109 +30,109 @@
   ],
   "moves": [
     {
-      "tree": 6,
+      "tree": 1,
       "from": 4.0,
       "until": 5.8,
       "eyes": "right"
     },
     {
-      "tree": 6,
+      "tree": 1,
       "from": 5.8,
       "until": 7.6,
       "eyes": "down"
     },
     {
-      "tree": 6,
+      "tree": 1,
       "from": 7.6,
       "until": 9.4,
       "eyes": "left"
     },
     {
-      "tree": 5,
+      "tree": 2,
       "from": 4.3,
       "until": 6.1,
       "eyes": "right"
     },
     {
-      "tree": 5,
+      "tree": 2,
       "from": 6.1,
       "until": 7.9,
       "eyes": "down"
     },
     {
-      "tree": 5,
+      "tree": 2,
       "from": 7.9,
       "until": 9.7,
       "eyes": "left"
     },
     {
-      "tree": 4,
+      "tree": 3,
       "from": 4.6,
       "until": 6.4,
       "eyes": "right"
     },
     {
-      "tree": 4,
+      "tree": 3,
       "from": 6.4,
       "until": 8.2,
       "eyes": "down"
     },
     {
-      "tree": 4,
+      "tree": 3,
       "from": 8.2,
       "until": 10.0,
       "eyes": "left"
     },
     {
-      "tree": 3,
+      "tree": 4,
       "from": 4.9,
       "until": 6.7,
       "eyes": "right"
     },
     {
-      "tree": 3,
+      "tree": 4,
       "from": 6.7,
       "until": 8.5,
       "eyes": "down"
     },
     {
-      "tree": 3,
+      "tree": 4,
       "from": 8.5,
       "until": 10.3,
       "eyes": "left"
     },
     {
-      "tree": 2,
+      "tree": 5,
       "from": 5.2,
       "until": 7.0,
       "eyes": "right"
     },
     {
-      "tree": 2,
+      "tree": 5,
       "from": 7.0,
       "until": 8.8,
       "eyes": "down"
     },
     {
-      "tree": 2,
+      "tree": 5,
       "from": 8.8,
       "until": 10.6,
       "eyes": "left"
     },
     {
-      "tree": 1,
+      "tree": 6,
       "from": 5.5,
       "until": 7.3,
       "eyes": "right"
     },
     {
-      "tree": 1,
+      "tree": 6,
       "from": 7.3,
       "until": 9.1,
       "eyes": "down"
     },
     {
-      "tree": 1,
+      "tree": 6,
       "from": 9.1,
       "until": 10.9,
       "eyes": "left"
@@ -259,7 +259,7 @@
       "tree": 1,
       "from": 15,
       "until": 17,
-      "eyes": "right",
+      "eyes": "left",
       "mouth": "O"
     },
     {
@@ -305,109 +305,109 @@
       "mouth": "MBP"
     },
     {
-      "tree": 1,
+      "tree": 6,
       "from": 24.0,
       "until": 25.8,
       "eyes": "left"
     },
     {
-      "tree": 1,
+      "tree": 6,
       "from": 25.8,
       "until": 27.6,
       "eyes": "down"
     },
     {
-      "tree": 1,
+      "tree": 6,
       "from": 27.6,
       "until": 29.4,
       "eyes": "right"
     },
     {
-      "tree": 2,
+      "tree": 5,
       "from": 24.3,
       "until": 26.1,
       "eyes": "left"
     },
     {
-      "tree": 2,
+      "tree": 5,
       "from": 26.1,
       "until": 27.9,
       "eyes": "down"
     },
     {
-      "tree": 2,
+      "tree": 5,
       "from": 27.9,
       "until": 29.7,
       "eyes": "right"
     },
     {
-      "tree": 3,
+      "tree": 4,
       "from": 24.6,
       "until": 26.4,
       "eyes": "left"
     },
     {
-      "tree": 3,
+      "tree": 4,
       "from": 26.4,
       "until": 28.2,
       "eyes": "down"
     },
     {
-      "tree": 3,
+      "tree": 4,
       "from": 28.2,
       "until": 30.0,
       "eyes": "right"
     },
     {
-      "tree": 4,
+      "tree": 3,
       "from": 24.9,
       "until": 26.7,
       "eyes": "left"
     },
     {
-      "tree": 4,
+      "tree": 3,
       "from": 26.7,
       "until": 28.5,
       "eyes": "down"
     },
     {
-      "tree": 4,
+      "tree": 3,
       "from": 28.5,
       "until": 30.3,
       "eyes": "right"
     },
     {
-      "tree": 5,
+      "tree": 2,
       "from": 25.2,
       "until": 27.0,
       "eyes": "left"
     },
     {
-      "tree": 5,
+      "tree": 2,
       "from": 27.0,
       "until": 28.8,
       "eyes": "down"
     },
     {
-      "tree": 5,
+      "tree": 2,
       "from": 28.8,
       "until": 30.6,
       "eyes": "right"
     },
     {
-      "tree": 6,
+      "tree": 1,
       "from": 25.5,
       "until": 27.3,
       "eyes": "left"
     },
     {
-      "tree": 6,
+      "tree": 1,
       "from": 27.3,
       "until": 29.1,
       "eyes": "down"
     },
     {
-      "tree": 6,
+      "tree": 1,
       "from": 29.1,
       "until": 30.9,
       "eyes": "right"

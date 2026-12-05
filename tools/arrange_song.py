@@ -196,15 +196,22 @@ def beat_pulses(style: str, a: int, b: int, beats_ms: list[int], tree: int, cols
     return out
 
 
+def toward(target: float, me: int) -> str:
+    """Which way tree `me` turns its eyes to look at slot `target` (or the middle of a group).
+    Slot 1 (Holly) is on the RIGHT as you face the trees, slot 6 on the left (Rob, 5 Dec 2026; the
+    xLights layout), so a higher slot is further left. Eye directions are as seen from the front."""
+    return "left" if target > me else "right"
+
+
 def gaze_pieces(a: int, b: int, tree: int, sing: dict) -> list[tuple[int, int, str]]:
-    """While others sing and this tree doesn't, look towards them (slot 1 is on the left)."""
+    """While others sing and this tree doesn't, look towards them (see toward())."""
     edges = [e for t in TREES for w in sing[t] for e in w]
     out = []
     for x, y in cut(a, b, edges):
         singers = [t for t in TREES if inside(x, sing[t])]
         if not singers or tree in singers:
             continue
-        d = "right" if sum(singers) / len(singers) > tree else "left"
+        d = toward(sum(singers) / len(singers), tree)
         if out and out[-1][2] == d and out[-1][1] == x:
             out[-1] = (out[-1][0], y, d)
         else:
@@ -226,7 +233,7 @@ def glance_pieces(a: int, b: int, tree: int, k0: int = 0) -> list[tuple[int, int
             d = "down"
         else:
             f = GLANCE_FOCUS[(n - n // 3) % len(GLANCE_FOCUS)]
-            d = "up" if f == tree else "right" if f > tree else "left"
+            d = "up" if f == tree else toward(f, tree)
         out.append((x, x + GLANCE_MS, d))
     return out
 
@@ -239,7 +246,7 @@ def guest_gazes(arr: dict, a: int, b: int, tree: int) -> list[tuple[int, int, st
         x, y = max(a, snap(g["from"] * 1000)), min(b, snap(g["until"] * 1000))
         look = g["look"]
         if isinstance(look, int):
-            look = "down" if look == tree else "right" if look > tree else "left"
+            look = "down" if look == tree else toward(look, tree)
         if y > x:
             out.append((x, y, look))
     return out
@@ -422,7 +429,7 @@ def apply_moves(arr: dict, effects: list[fx.Fx], beats_ms: list[int], song_ms: i
             effects = carve(effects, {target}, [(a, b)])
             look = mv["eyes"]
             if isinstance(look, int):
-                look = "up" if look == t else "right" if look > t else "left"
+                look = "up" if look == t else toward(look, t)
             if look in ("closed", "open"):
                 eye_states[t].append((a, b, look.capitalize()))
             else:
