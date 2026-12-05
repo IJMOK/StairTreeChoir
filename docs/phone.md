@@ -46,9 +46,20 @@ pairing code*, then run it yourself straight away; the box closes, and the code 
 & $env:ADB pair 192.168.0.92:<pairing port> <6-digit code>
 ```
 
-## Still to set up on the phone
+## Apps
 
-- WhatsApp (needs a number once), Tasker, Google's UK English offline voices (*Settings → System →
-  Languages → Text-to-speech output*), screen lock None, the 80% charge limit.
-- Then over adb: keep WhatsApp and Tasker out of battery optimisation
-  (`adb shell dumpsys deviceidle whitelist +com.whatsapp`, `+net.dinglisch.android.taskerm`).
+- **WhatsApp** 2.26.48.71, installed over adb from whatsapp.com's own APK (no Google account on the
+  phone; signing certificate SHA-1 38:A0:F7:D5:05:FE:18:FE:C6:4F:BF:34:3E:CA:AA:F3:10:DB:D7:99 checked).
+  To be registered with the B818's SIM number (code by SMS to the router's inbox; WhatsApp imposed a ~12 h
+  SMS cool-down on 5 Dec). Battery optimisation off.
+- **Stair Tree Inbox**, our relay app: [phone-app.md](phone-app.md). Battery optimisation off.
+
+## Safe mode
+
+On 5 Dec 2026 the phone came up in safe mode after the forced restarts (all installed apps disabled;
+`adb shell dumpsys window policy | grep mSafeMode`). `adb reboot` cleared it. If it comes back on its own,
+suspect a stuck volume-down button.
+
+## Still to set up
+
+Screen lock None and the 80% charge limit (scrcpy).

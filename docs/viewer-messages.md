@@ -7,7 +7,8 @@ original plan: [viewer-messages-discovery.md](viewer-messages-discovery.md). The
 ## Decisions (Rob, 5 Dec 2026)
 
 - The service runs as a **Home Assistant add-on on the Pi 5** (ha-addon/stair_tree_messages/).
-- **Text-to-speech on the phone** with Google's voices (Tasker *Say To File*); no Piper or ElevenLabs here.
+- **Text-to-speech on the phone** with Google's voices, by our own small app ([phone-app.md](phone-app.md));
+  no Tasker (no Google account on the phone), no Piper or ElevenLabs here.
 - **Auto-approve** once every filter passes; Rob can turn that off on the review page.
 - **All trees speak** every message.
 - **120 characters** at most; messages taken in **show hours only, 4pm to 9pm**.
@@ -17,13 +18,13 @@ original plan: [viewer-messages-discovery.md](viewer-messages-discovery.md). The
 
 ```
 WhatsApp on the Pixel 8a (192.168.0.92)
-  └─ Tasker: notification → POST /api/message {source, sender, text}  (X-Shared-Secret)
+  └─ Stair Tree Inbox app: notification → POST /api/message {source, sender, text}  (X-Shared-Secret)
         ▼
 Add-on on the Pi 5 (port 8099)
   ├─ show hours → rate limit → word filter → duplicate → queue full → AI check
   └─ reply {id, status, reply, speak}
         ▼
-Tasker: sends `reply` back to the sender; if approved, Say To File `speak` (Google voice)
+The app: sends `reply` back through WhatsApp's quick-reply; if approved, speaks `speak` to a WAV (Google voice)
   └─ POST /api/message/{id}/audio  (the WAV)
         ▼
 Add-on: Rhubarb lip-sync → mouth frames for all 6 slots → .fseq v2 + WAV   (phase 4)
@@ -63,12 +64,12 @@ come through ingress, so it isn't open on the LAN.
 | Phase | What | Status |
 |---|---|---|
 | 0 Discovery | viewer-messages-discovery.md | done 5 Dec |
-| 1 Phone | adb, scrcpy, wireless debugging, DHCP reservation .92, fixed MAC | done 5 Dec; WhatsApp waits on a number, Tasker and voices to install |
+| 1 Phone | adb, scrcpy, wireless debugging, DHCP reservation .92, fixed MAC; WhatsApp installed (official APK, signature checked) | done 5 Dec; WhatsApp registration waits ~12 h for WhatsApp's SMS cool-down (B818 number) |
 | 2 Service | add-on skeleton: API, filters, AI check, queue, review page, tests | deployed 5 Dec on the Pi 5 (local_stair_tree_messages 0.1.0); no AI key yet, so clean messages are held |
-| 3 Speech | Tasker Say To File, WAV upload, convert to FPP's format | |
+| 3 Speech | phone app: TTS to WAV + upload (built and installed 5 Dec, voice test OK); convert to FPP's format | half done |
 | 4 Lip-sync | Rhubarb → mouth shapes → frames for all slots at the show's frame rate → .fseq v2 | |
 | 5 Playback | upload to FPP, insert after the current song, at most one between songs, tidy up | |
-| 6 Forwarding | Tasker profile end to end; auto-reply | |
+| 6 Forwarding | phone app reads WhatsApp + replies (built 5 Dec); end-to-end test once WhatsApp is registered | |
 | 7 Hardening | health checks (phone, service, FPP) in HA; phone battery/heat via adb | |
 
 Rhubarb's shapes map onto the tree's phonemes (CLAUDE.md §3): A→MBP, B→etc, C→E, D→AI, E→O, F→U/WQ,
