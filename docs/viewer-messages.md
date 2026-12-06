@@ -72,12 +72,12 @@ come through ingress, so it isn't open on the LAN.
 | Phase | What | Status |
 |---|---|---|
 | 0 Discovery | viewer-messages-discovery.md | done 5 Dec |
-| 1 Phone | adb, scrcpy, wireless debugging, DHCP reservation .92, fixed MAC; WhatsApp installed (official APK, signature checked) | done 5 Dec; WhatsApp registration waits ~12 h for WhatsApp's SMS cool-down (B818 number) |
-| 2 Service | add-on skeleton: API, filters, AI check, queue, review page, tests | deployed 5 Dec on the Pi 5 (local_stair_tree_messages 0.1.0); no AI key yet, so clean messages are held |
-| 3 Speech | phone app: TTS to WAV + upload (built and installed 5 Dec, voice test OK); convert to FPP's format | half done |
-| 4 Lip-sync | text + loudness → mouth shapes → all 6 trees at 20 fps → FSEQ v2 (lipsync.py, render.py, fseq.py) | built 5 Dec, tested offline (real skit audio previewed); not yet on the Pi |
-| 5 Playback | playback.py: upload, Insert Playlist After Current, one at a time, tidy up | built 5 Dec against FPP 10.4's source, **off** (fpp_enabled); needs a watched test outside show night |
-| 6 Forwarding | phone app reads WhatsApp + replies (built 5 Dec); end-to-end test once WhatsApp is registered | |
+| 1 Phone | adb, scrcpy, wireless debugging, DHCP reservation .92, fixed MAC; WhatsApp installed (official APK, signature checked) | done; WhatsApp **registered 6 Dec** with the B818 SIM's number (voice-call code), profile "Stair Tree Choir", username @Stair_Tree_Choir reserved (usernames not live in WhatsApp yet) |
+| 2 Service | add-on: API, filters, AI check, queue, review page, tests | live on the Pi 5, **0.6.0** (6 Dec): Gemini free tier as the AI check, held messages notify Rob's phone |
+| 3 Speech | phone app: each scene line in its character's Kokoro voice, uploaded per line | done 5 Dec (full model, 4.5-11 s a scene) |
+| 4 Lip-sync | text + loudness → mouth shapes → all 6 trees at 20 fps → FSEQ v2 (lipsync.py, render.py, fseq.py) | done; runs in the add-on |
+| 5 Playback | playback.py: upload, Insert Playlist After Current, one at a time, tidy up | **live test passed 6 Dec** (messages #7, #8 played between Waiting loops, Rob watching); `fpp_enabled` on from 6 Dec |
+| 6 Forwarding | phone app reads WhatsApp + replies | **done 6 Dec** after fixing a reply loop (see phone-app.md) |
 | 7 Hardening | health checks (phone, service, FPP) in HA; phone battery/heat via adb | |
 
 ## The voices and the scene
@@ -124,10 +124,22 @@ silence as the fade-up, so voice and mouths start together.
   from idle. Not played within 15 minutes → held on the review page.
 - Off unless the add-on option `fpp_enabled` is on (also `fpp_host`, `fpp_password`).
 
-**First live test (Rob present, not on a show night):** after 21:00 lights-out, or before 16:00: start
-Show A by hand, approve one message, turn `fpp_enabled` on, watch it play after the current song.
-Unverified until then: that FPP reports the inserted playlist's name in `current_playlist`, and the
-look on the real trees.
+**Live test, 6 Dec 2026 (passed, Rob watching at the trees).** Message #8: WhatsApp 11:20:43 → Gemini
+approved and the phone replied at once → scene voiced on the phone in 4.5 s → sent to FPP 11:20:53 →
+played at 11:21:21 when the current Waiting loop ended (about 7 s) → back to Waiting 2; playlist and files
+deleted from FPP. FPP does report the inserted playlist's name in `current_playlist`.
+
+**Testing outside show hours** (what worked on 6 Dec):
+1. Turn `input_boolean.choir_auto_power` **off** first. Otherwise HA's power-up script restarts fppd 4 min
+   after power-up (its boot-race fix), which stops whatever is playing, and the power-down automation
+   shuts the idle site down within 10 min.
+2. Switch `switch.living_room_7` on directly. fppd then boots without MQTT (the boot race), so before
+   handing back to HA restart it: `GET /api/system/fppd/restart` (admin, FPP_PASSWORD from .env).
+3. Back up FPP's playlists (`/api/playlists`, `/api/playlist/<name>`; 6 Dec copy in
+   Documents/xLights/Backup/fpp-before-message-test-20261206-1107).
+4. Add-on options: `show_start` to now, `fpp_enabled` on, `fpp_password` set; `per_sender_gap_min` 0 to
+   send several from one phone. Restart the add-on. Start the **Waiting** playlist (silent, ~1 min loops).
+5. Afterwards put the options back, turn auto power on again; HA powers down the idle site safely.
 
 ## WhatsApp without a SIM
 
