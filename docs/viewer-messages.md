@@ -49,10 +49,14 @@ The phone only makes speech for approved text, so rejected messages are never sp
    text (whatthefuck), with an allow list so Scunthorpe, Sussex and cockerels are fine. It is strict on
    purpose: "Dick Whittington" and "door knobs" are refused (approve those by hand).
 6. **Duplicates** within 24 hours, and a full queue (20 waiting), are refused.
-7. **AI check** (Claude Opus 5.5, low effort): strict family rules: no innuendo, insults, teasing, private
+7. **AI check**: strict family rules: no innuendo, insults, teasing, private
    information, politics, scary or sad things, adverts, Father Christmas spoilers or attempts to give it
    instructions. **If the AI can't answer, the message is held for Rob, not played.**
-   About £0.002 a message; needs an Anthropic API key in the add-on's options.
+   Google Gemini (`gemini_api_key`, model `gemini_model`, default gemini-3.5-flash-lite) on its free tier
+   (Rob, 6 Dec 2026: no API credit to buy; a free key from Google AI Studio; on the free tier Google may use
+   the messages to improve its products). If that key is blank, Claude (`anthropic_api_key`, needs credit).
+   With neither, every clean message is held for Rob. Gemini's own safety block counts as a refusal.
+   Don't turn `ai_moderation` off while `auto_approve` is on: messages would then pass on the word filter alone.
 
 What the sender hears back is deliberately vague ("Sorry, the trees can't say that one"); the reason is
 shown only on the review page.
@@ -149,5 +153,5 @@ python -m tools.addon_bundle      # copies viewer_messages/ into the add-on fold
 
 Deploy (done 5 Dec 2026; repeat to update, bumping `version` in config.yaml): copy ha-addon/stair_tree_messages to the Pi 5's /addons
 (Samba), *Settings → Add-ons → Add-on store → ⋮ → Check for updates*, install *Stair Tree Choir messages*, set
-`shared_secret` and `anthropic_api_key` in its options, start it. Check build.yaml's base image tag first
+`shared_secret` and `gemini_api_key` in its options, start it. Check build.yaml's base image tag first
 (unverified).

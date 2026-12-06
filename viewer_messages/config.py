@@ -24,8 +24,10 @@ class Config:
     show_end: str = "21:00"
     timezone: str = "Europe/London"
     auto_approve: bool = True          # Rob: auto-approve once every filter has passed
-    ai_moderation: bool = True         # ask Claude as the last filter; if it can't answer, hold
+    ai_moderation: bool = True         # ask the AI (Gemini or Claude) as the last filter; if it can't answer, hold
     ai_model: str = "claude-opus-5-5"
+    gemini_api_key: str = ""           # Rob, 6 Dec 2026: Gemini free tier; used instead of Claude when set
+    gemini_model: str = "gemini-3.5-flash-lite"   # free tier, Google's pick for new projects (Dec 2026)
     per_sender_gap_min: int = 10       # one message per sender per 10 minutes
     per_sender_daily: int = 3          # and at most 3 a day
     max_waiting: int = 20              # approved but not yet played; beyond this, "busy"
@@ -50,6 +52,7 @@ class Config:
         cfg = cls(**{k: v for k, v in data.items() if k in known})
         cfg.shared_secret = cfg.shared_secret or os.environ.get("VIEWER_MESSAGES_SECRET", "")
         cfg.anthropic_api_key = cfg.anthropic_api_key or os.environ.get("ANTHROPIC_API_KEY", "")
+        cfg.gemini_api_key = cfg.gemini_api_key or os.environ.get("GEMINI_API_KEY", "")
         for name in ("admin_from", "fpp_playlists", "fpp_never"):
             if isinstance(getattr(cfg, name), list):
                 setattr(cfg, name, tuple(getattr(cfg, name)))

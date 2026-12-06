@@ -100,3 +100,85 @@ class Moderator:
             return Verdict(bool(data["allowed"]), str(data.get("reason", ""))[:200])
         except (ValueError, KeyError, TypeError):
             return Verdict(None, "AI answer unreadable")
+
+
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+GEMINI_SCHEMA = {   # the API's OpenAPI-style schema (no additionalProperties)
+    "type": "OBJECT",
+    "properties": {"allowed": {"type": "BOOLEAN"}, "reason": {"type": "STRING"}},
+    "required": ["allowed", "reason"],
+}
+
+
+class GeminiModerator:
+    """The same check on Google's Gemini API (Rob, 6 Dec 2026: free tier, no credit to buy).
+    Plain HTTPS, no SDK. Fails closed like Moderator: anything unexpected holds the message.
+    Gemini's own safety block on a message counts as a refusal."""
+
+    def __init__(self, api_key: str, model: str, timeout: float = 20.0) -> None:
+        self.api_key, self.model, self.timeout = api_key, model, timeout
+
+    def check(self, text: str) -> Verdict:
+        if not self.api_key:
+            return Verdict(None, "no AI key set")
+        import urllib.error
+        import urllib.request
+        body = {
+            "systemInstruction": {"parts": [{"text": SYSTEM}]},
+            "contents": [{"role": "user", "parts": [{"text": f"<message>\n{text}\n</message>"}]}],
+            "generationConfig": {"temperature": 0, "maxOutputTokens": 1024,
+                                 "responseMimeType": "application/json", "responseSchema": GEMINI_SCHEMA},
+        }
+        req = urllib.request.Request(GEMINI_URL.format(model=self.model), data=json.dumps(body).encode(),
+                                     headers={"x-goog-api-key": self.api_key, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                data = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            try:
+                detail = json.loads(e.read()).get("error", {}).get("message", "")
+            except (ValueError, AttributeError):
+                detail = ""
+            if e.code in (401, 403):
+                log.error("AI moderation (Gemini): key rejected %s %s", e.code, detail[:300])
+                return Verdict(None, "AI key rejected")
+            if e.code == 429:
+                log.warning("AI moderation (Gemini): rate limited %s", detail[:300])
+                return Verdict(None, "AI rate limited")
+            log.warning("AI moderation (Gemini): API error %s %s", e.code, detail[:300])
+            return Verdict(None, f"AI error {e.code}")
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+            log.warning("AI moderation (Gemini): no connection")
+            return Verdict(None, "AI unreachable")
+        return gemini_verdict(data)
+
+
+def gemini_verdict(data: dict) -> Verdict:
+    """Read a generateContent response (kept apart so the tests can feed it answers)."""
+    if (data.get("promptFeedback") or {}).get("blockReason"):
+        return Verdict(False, "Gemini blocked it as unsafe")
+    candidates = data.get("candidates") or []
+    if not candidates:
+        return Verdict(None, "AI gave no answer")
+    c = candidates[0]
+    finish = c.get("finishReason", "")
+    if finish in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"):
+        return Verdict(False, "Gemini blocked it as unsafe")
+    if finish not in ("STOP", ""):
+        return Verdict(None, f"AI stopped: {finish}")
+    parts = (c.get("content") or {}).get("parts") or []
+    text_out = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+    try:
+        out = json.loads(text_out)
+        if not isinstance(out.get("allowed"), bool):
+            raise TypeError
+        return Verdict(out["allowed"], str(out.get("reason", ""))[:200])
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return Verdict(None, "AI answer unreadable")
+
+
+def make_moderator(cfg) -> "Moderator | GeminiModerator":
+    """Gemini when its key is set (free), else Claude (needs API credit), else none: every message held."""
+    if cfg.gemini_api_key:
+        return GeminiModerator(cfg.gemini_api_key, cfg.gemini_model or "gemini-3.5-flash-lite")
+    return Moderator(cfg.anthropic_api_key, cfg.ai_model)

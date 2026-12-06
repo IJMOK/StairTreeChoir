@@ -301,3 +301,60 @@ def test_held_messages_notify_rob_only(monkeypatch):
     assert req.full_url == "http://supervisor/core/api/services/notify/mobile_app_pixel_8a"
     body = json.loads(req.data)
     assert "Hi trees" in body["message"] and body["data"]["clickAction"] == notify.PANEL
+
+
+# --- Gemini as the AI check (6 Dec 2026) ---------------------------------------------------------
+
+def _gemini(text=None, finish="STOP", block=None):
+    from viewer_messages.moderation import gemini_verdict
+    data = {}
+    if block:
+        data["promptFeedback"] = {"blockReason": block}
+    if text is not None or finish != "STOP":
+        data["candidates"] = [{"finishReason": finish, "content": {"parts": [{"text": text or ""}]}}]
+    return gemini_verdict(data)
+
+
+def test_gemini_answers_are_read():
+    assert _gemini('{"allowed": true, "reason": "festive"}') == Verdict(True, "festive")
+    assert _gemini('{"allowed": false, "reason": "teasing"}').allowed is False
+
+
+def test_gemini_fails_closed_or_refuses():
+    assert _gemini(block="SAFETY").allowed is False            # Gemini's own block = refuse
+    assert _gemini("", finish="SAFETY").allowed is False
+    assert _gemini('{"allowed": tr', finish="MAX_TOKENS").allowed is None
+    assert _gemini("not json").allowed is None
+    assert _gemini('{"allowed": "yes", "reason": "x"}').allowed is None
+    assert _gemini().allowed is None                            # no candidates
+
+
+def test_gemini_used_when_its_key_is_set(monkeypatch):
+    from viewer_messages.moderation import GeminiModerator, Moderator, make_moderator
+    assert isinstance(make_moderator(cfg(gemini_api_key="k", anthropic_api_key="")), GeminiModerator)
+    assert isinstance(make_moderator(cfg(gemini_api_key="", anthropic_api_key="")), Moderator)
+    assert GeminiModerator("", "m").check("hi").allowed is None   # no key: held
+
+
+def test_gemini_request_shape(monkeypatch):
+    import json as _json
+    import urllib.request
+    from viewer_messages.moderation import GeminiModerator
+    seen = {}
+
+    class R:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self):
+            return _json.dumps({"candidates": [{"finishReason": "STOP", "content": {"parts": [
+                {"text": '{"allowed": true, "reason": "ok"}'}]}}]}).encode()
+
+    def fake(req, timeout):
+        seen["url"], seen["key"], seen["body"] = req.full_url, req.get_header("X-goog-api-key"), _json.loads(req.data)
+        return R()
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    assert GeminiModerator("secret", "gemini-3.5-flash-lite").check("Merry Christmas").allowed is True
+    assert seen["url"].endswith("/models/gemini-3.5-flash-lite:generateContent") and seen["key"] == "secret"
+    assert "Merry Christmas" in seen["body"]["contents"][0]["parts"][0]["text"]
+    assert seen["body"]["generationConfig"]["responseMimeType"] == "application/json"

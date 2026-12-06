@@ -34,7 +34,7 @@ from . import notify, render, scene
 from .config import Config
 from .fpp import FPP
 from .intake import handle, in_show_hours
-from .moderation import Moderator
+from .moderation import Moderator, make_moderator
 from .playback import Player, names
 from .store import Store, utcnow
 
@@ -52,7 +52,7 @@ def create_app(cfg: Config | None = None, store: Store | None = None,
                moderator: Moderator | None = None, audio_dir: Path | None = None) -> FastAPI:
     cfg = cfg or Config.load()
     store = store or Store(cfg.db_path)
-    moderator = moderator or Moderator(cfg.anthropic_api_key, cfg.ai_model)
+    moderator = moderator or make_moderator(cfg)
     if audio_dir is None and cfg.db_path != ":memory:":
         audio_dir = Path(cfg.db_path).parent / "audio"
     cast = scene.load_cast()
