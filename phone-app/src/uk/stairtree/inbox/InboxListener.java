@@ -57,16 +57,21 @@ public class InboxListener extends NotificationListenerService {
                 long time = m.getLong("time", 0);
                 if (text == null || !fromOther(m, me, selfName)) continue;
                 if (time != 0 && time < startedAt - 60_000) continue; // backlog from before we started
-                handle(conversation, text.toString(), time, reply);
+                // The message's own sender, not the notification title: WhatsApp retitles the
+                // notification "You" once we reply, which made the same message look new (6 Dec 2026).
+                handle(senderOf(m, conversation), text.toString(), time, reply);
             }
         } else {
             CharSequence text = extras.getCharSequence(Notification.EXTRA_TEXT);
-            if (text != null) handle(conversation, text.toString(), n.when, reply);
+            boolean ours = conversation.isEmpty() || "you".equalsIgnoreCase(conversation.trim())
+                    || (selfName != null && conversation.trim().equals(selfName.toString().trim()));
+            if (text != null && !ours) handle(conversation, text.toString(), n.when, reply);
         }
     }
 
     private void handle(String sender, String text, long time, Notification.Action reply) {
-        String key = sender.hashCode() + ":" + time + ":" + text.hashCode();
+        // A message is the same message whoever the notification says it's from: by time + text.
+        String key = time != 0 ? time + ":" + text.hashCode() : sender.hashCode() + ":" + text.hashCode();
         synchronized (seen) {
             if (!seen.add(key)) return;
             if (seen.size() > SEEN_MAX) {
@@ -76,6 +81,12 @@ public class InboxListener extends NotificationListenerService {
             }
         }
         Relay.get(this).submit(sender, text, reply);
+    }
+
+    private static String senderOf(Bundle m, String fallback) {
+        Person p = m.getParcelable("sender_person", Person.class);
+        CharSequence name = p != null && p.getName() != null ? p.getName() : m.getCharSequence("sender");
+        return name == null ? fallback : name.toString().trim();
     }
 
     /** True only when the message has a sender and it isn't us. */
