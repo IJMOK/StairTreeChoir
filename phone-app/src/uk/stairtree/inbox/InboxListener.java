@@ -12,7 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.Iterator;
 
 /** Reads WhatsApp notifications and hands each new incoming one-to-one message to Relay.
- *  Skips group chats, summaries, our own replies (sender null in MessagingStyle) and anything
+ *  Skips group chats, summaries, our own replies (see fromOther) and anything
  *  without a reply action (WhatsApp's own status notifications). */
 public class InboxListener extends NotificationListenerService {
     private static final String[] PACKAGES = {"com.whatsapp", "com.whatsapp.w4b"};
@@ -42,6 +42,12 @@ public class InboxListener extends NotificationListenerService {
         if (title == null) title = extras.getCharSequence(Notification.EXTRA_TITLE);
         String conversation = title == null ? "" : title.toString();
 
+        // Who "we" are in this conversation: WhatsApp puts our own replies back into the notification
+        // with this person (or a "You" name) as the sender (6 Dec 2026: treating those as incoming
+        // made a reply loop), so a message only counts if its sender is someone else.
+        Person me = extras.getParcelable(Notification.EXTRA_MESSAGING_PERSON, Person.class);
+        CharSequence selfName = extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME);
+
         Parcelable[] messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
         if (messages != null && messages.length > 0) {
             for (Parcelable p : messages) {
@@ -49,8 +55,7 @@ public class InboxListener extends NotificationListenerService {
                 Bundle m = (Bundle) p;
                 CharSequence text = m.getCharSequence("text");
                 long time = m.getLong("time", 0);
-                boolean fromOther = m.getCharSequence("sender") != null || m.getParcelable("sender_person", Person.class) != null;
-                if (text == null || !fromOther) continue;           // null sender = our own reply
+                if (text == null || !fromOther(m, me, selfName)) continue;
                 if (time != 0 && time < startedAt - 60_000) continue; // backlog from before we started
                 handle(conversation, text.toString(), time, reply);
             }
@@ -71,6 +76,23 @@ public class InboxListener extends NotificationListenerService {
             }
         }
         Relay.get(this).submit(sender, text, reply);
+    }
+
+    /** True only when the message has a sender and it isn't us. */
+    static boolean fromOther(Bundle m, Person me, CharSequence selfName) {
+        Person p = m.getParcelable("sender_person", Person.class);
+        CharSequence name = p != null ? p.getName() : m.getCharSequence("sender");
+        if (p == null && name == null) return false;                       // no sender: our own
+        if (p != null && me != null) {
+            if (p.getKey() != null && p.getKey().equals(me.getKey())) return false;
+            if (p.getKey() == null && me.getKey() == null && same(p.getName(), me.getName())) return false;
+        }
+        if (same(name, selfName) || (me != null && same(name, me.getName()))) return false;
+        return name == null || !"you".equalsIgnoreCase(name.toString().trim());
+    }
+
+    private static boolean same(CharSequence a, CharSequence b) {
+        return a != null && b != null && a.toString().trim().equals(b.toString().trim());
     }
 
     private static boolean isWatched(String pkg) {

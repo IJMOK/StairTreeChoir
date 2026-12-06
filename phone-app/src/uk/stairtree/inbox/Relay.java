@@ -43,6 +43,7 @@ final class Relay {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor();
     private final Map<Integer, Integer> failures = new HashMap<>();   // id -> failed attempts (worker thread only)
+    private final ReplyGuard guard = new ReplyGuard();                // worker thread only
     private boolean polling;
     private Kokoro kokoro;
     private TextToSpeech tts;
@@ -162,6 +163,11 @@ final class Relay {
     }
 
     private void process(String sender, String text, Notification.Action reply) throws Exception {
+        String refused = guard.check(sender, text, System.currentTimeMillis());
+        if (refused != null) {
+            Prefs.log(ctx, "message dropped: " + refused);
+            return;
+        }
         String secret = Prefs.secret(ctx);
         if (secret.isEmpty()) {
             Prefs.log(ctx, "message ignored: no shared secret set");
@@ -179,7 +185,10 @@ final class Relay {
         String speak = out.optString("speak");
         String line = "msg " + (id == null ? "-" : id) + " " + status;
 
-        if (!replyText.isEmpty() && sendReply(reply, replyText)) line += ", replied";
+        if (!replyText.isEmpty()) {
+            guard.replied(replyText, System.currentTimeMillis());   // before sending, so its echo is caught
+            if (sendReply(reply, replyText)) line += ", replied";
+        }
 
         Prefs.log(ctx, line);
         if (id != null && !speak.isEmpty()) pollAudio();   // approved on arrival: voice it now
