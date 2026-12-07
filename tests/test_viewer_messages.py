@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import json
 import math
+import threading
 import pytest
 
 pytest.importorskip("fastapi")
@@ -402,3 +403,106 @@ def test_our_own_lines_use_plain_words_not_noises():
     for line in ours:
         words = set(re.findall(r"[a-z]+", line.lower()))
         assert not words & set(scene.NOISES), line
+
+
+# --- Gemini voices (7 Dec 2026) ------------------------------------------------------------------
+
+class FakeVoice:
+    """Stands in for voice_gemini.GeminiVoice: a tone per line, or VoiceUnavailable."""
+    def __init__(self, ok=True):
+        self.ok, self.calls = ok, []
+
+    def available(self, now=None):
+        return True
+
+    def speak(self, text, voice, style):
+        from viewer_messages.voice_gemini import VoiceUnavailable
+        self.calls.append((text, voice))
+        if not self.ok:
+            raise VoiceUnavailable("quota")
+        return tone_wav(1.0)
+
+
+def test_line_file_follows_the_words():
+    from viewer_messages.voice_gemini import line_file
+    a = line_file("Holly", "Places, everyone!")
+    assert a == line_file("Holly", "Places, everyone!") and a.startswith("holly-") and a.endswith(".wav")
+    assert a != line_file("Holly", "Places, everyone")            # any change in the words: a new file
+    assert a != line_file("Ivy", "Places, everyone!")
+
+
+def test_retry_after_reads_googles_wait():
+    from viewer_messages.voice_gemini import _retry_after
+    assert _retry_after("Please retry in 17h47m38s or upgrade") == 17 * 3600 + 47 * 60 + 38
+    assert _retry_after("Please retry in 41.5s.") == 41.5
+    assert _retry_after("no idea") == 3600
+
+
+def test_gemini_voice_moves_to_the_next_model_when_one_is_used_up(monkeypatch):
+    import base64, io, json as _json, urllib.error, urllib.request
+    from viewer_messages import voice_gemini as vg
+    tried = []
+
+    class R:
+        def __init__(self, body): self.body = body
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return self.body
+
+    def fake(req, timeout):
+        model = _json.loads(req.data)["model"]
+        tried.append(model)
+        if model == vg.MODELS[0]:
+            msg = b'{"error":{"message":"limit: 10 requests per day. Please retry in 2h0m0s"}}'
+            raise urllib.error.HTTPError(req.full_url, 429, "Too Many", {}, io.BytesIO(msg))
+        audio = base64.b64encode(tone_wav(0.2)).decode()
+        return R(_json.dumps({"steps": [{"type": "model_output", "content": [{"type": "audio", "data": audio}]}]}).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    v = vg.GeminiVoice("k")
+    assert v.speak("Hello", "Puck", "excited")[:4] == b"RIFF"
+    assert tried == list(vg.MODELS)
+    assert v.resting[vg.MODELS[0]] > 0                       # resting about two hours
+    tried.clear()
+    v.speak("Again", "Puck", "")                             # the used-up model isn't asked again
+    assert tried == [vg.MODELS[1]]
+    v.resting[vg.MODELS[1]] = 9e18
+    assert not v.available()
+    with pytest.raises(vg.VoiceUnavailable):
+        v.speak("No", "Puck", "")
+
+
+def test_approved_message_is_voiced_by_gemini_without_the_phone(monkeypatch, tmp_path):
+    from viewer_messages import scene
+    monkeypatch.setattr("viewer_messages.intake.utcnow", lambda: SHOW)
+    store, voice = Store(":memory:"), FakeVoice()
+    c = TestClient(create_app(cfg(db_path=str(tmp_path / "m.sqlite3")), store, FakeModerator(),
+                              audio_dir=tmp_path / "audio", voice=voice))
+    h = {"X-Shared-Secret": "s3cret"}
+    r = c.post("/api/message", json={"source": "web", "sender": "a", "text": "Hello trees"}, headers=h).json()
+    assert r["status"] == "approved"
+    for t in threading.enumerate():
+        if t.name.startswith("gemini-"):
+            t.join(10)
+    assert (tmp_path / "audio" / f"{r['id']}.wav").exists() and (tmp_path / "audio" / f"{r['id']}.fseq").exists()
+    assert c.get("/api/audio-needed", headers=h).json() == []          # nothing left for the phone
+    script = scene.lines(r["id"], "Hello trees", scene.load_cast())
+    assert len(voice.calls) == len(script)                              # first time: every line voiced live
+    kept = list((tmp_path / "gemini-lines").glob("*.wav"))
+    assert len(kept) == len(script) - 1                                 # fixed lines kept; the message isn't
+    assert not list((tmp_path / "audio").glob("*.line*.wav"))           # pieces tidied away
+
+
+def test_gemini_failure_hands_the_scene_to_the_phone(monkeypatch, tmp_path):
+    monkeypatch.setattr("viewer_messages.intake.utcnow", lambda: SHOW)
+    store = Store(":memory:")
+    c = TestClient(create_app(cfg(db_path=str(tmp_path / "m.sqlite3")), store, FakeModerator(),
+                              audio_dir=tmp_path / "audio", voice=FakeVoice(ok=False)))
+    h = {"X-Shared-Secret": "s3cret"}
+    r = c.post("/api/message", json={"source": "web", "sender": "a", "text": "Hello trees"}, headers=h).json()
+    for t in threading.enumerate():
+        if t.name.startswith("gemini-"):
+            t.join(10)
+    todo = c.get("/api/audio-needed", headers=h).json()
+    assert todo and todo[0]["id"] == r["id"] and len(todo[0]["lines"]) >= 3   # the phone does the whole scene
+    assert not (tmp_path / "audio" / f"{r['id']}.wav").exists()

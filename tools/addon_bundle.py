@@ -4,7 +4,7 @@
 
 Home Assistant builds an add-on from its own folder only, so the package has to sit inside it.
 The copy is gitignored; viewer_messages/ at the repo root is the master. data/voices.json goes
-in with it (the characters' Kokoro voices).
+in with it (the characters' voices), and data/gemini-lines/ (fixed lines voiced by Gemini).
 """
 
 from __future__ import annotations
@@ -23,6 +23,9 @@ def main() -> None:
         shutil.rmtree(dest)
     shutil.copytree(SRC, dest, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     shutil.copy(ROOT / "data" / "voices.json", dest / "voices.json")   # the characters' voices (scene.py)
+    lines = ROOT / "data" / "gemini-lines"            # the fixed lines in Gemini voices (voice_gemini.py)
+    if lines.exists():
+        shutil.copytree(lines, dest / "gemini-lines")
     print(f"copied {SRC.name}/ into {dest.relative_to(ROOT)}; now copy {ADDON.relative_to(ROOT)} to /addons on the Pi 5")
 
 

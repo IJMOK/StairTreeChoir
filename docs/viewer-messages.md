@@ -113,6 +113,26 @@ Our own lines use plain words only (7 Dec): Kokoro turns "Hmm", "Oh", "Ooh", "Aw
 synthetic syllables (Rob: "the way the voice is generated"), so ANNOUNCE/REACT avoid them (scene.NOISES,
 checked by a test). All the lines in their voices: previews/scene-lines/.
 
+## Gemini voices (Rob, 7 Dec 2026: "Gemini sounds way better")
+
+Kokoro is flat: no natural rise and fall. Gemini's speech generation (Interactions API, free tier) takes a
+description of the character as a style, so the six now have Gemini voices (data/voices.json "gemini":
+Holly Sulafat, Ivy Leda, Noel Sadaltager, Jingle Puck, Bramble Algenib, Pip Laomedeia) and the add-on
+voices a scene itself (viewer_messages/voice_gemini.py), no phone involved:
+
+- **Free tier = 10 requests a day per TTS model** (reset 08:00 UK). Two models, tried in turn:
+  gemini-3.8-flash-tts then gemini-3.8-flash-lite-tts, so about 20 a day. A model that answers 429 rests
+  until the time Google gives.
+- **Fixed lines** (announcements, reactions: 17) come from a library: data/gemini-lines/ (made on the PC by
+  `python -m tools.gemini_lines`, bundled into the add-on), then /data/gemini-lines/ on the Pi, which keeps
+  any fixed line it had to voice live. File names hash the speaker and words, so editing a line re-voices it.
+  Once the library is full, a message costs **one** request: about 20 Gemini messages a day.
+- **Kokoro fallback, a scene at a time**: if Gemini can't voice it (quota, no internet, refusal), the phone
+  voices the whole scene in Kokoro as before (it isn't offered the message while Gemini is trying).
+  Never a mix within one scene. Gemini lines skip the Kokoro pitch shifts. Option `gemini_voices` (on).
+- Tested 7 Dec on the PC through the add-on code: a 3-line scene voiced and rendered in 14.7 s
+  (previews/gemini-scene-test/). On the free tier Google may use the text to improve its products.
+
 ## Lip-sync and playback (phases 4-5)
 
 **No Rhubarb** (no ARM build for the add-on, and the words are already known): viewer_messages/lipsync.py

@@ -21,6 +21,7 @@ Run locally: python -m uvicorn --factory viewer_messages.app:create_app --port 8
 from __future__ import annotations
 
 import hmac
+import threading
 import html
 import logging
 from contextlib import asynccontextmanager
@@ -35,6 +36,7 @@ from .config import Config
 from .fpp import FPP
 from .intake import handle, in_show_hours
 from .moderation import Moderator, make_moderator
+from .voice_gemini import GeminiVoice, VoiceUnavailable, find_line, line_file
 from .playback import Player, names
 from .store import Store, utcnow
 
@@ -49,13 +51,21 @@ class Incoming(BaseModel):
 
 
 def create_app(cfg: Config | None = None, store: Store | None = None,
-               moderator: Moderator | None = None, audio_dir: Path | None = None) -> FastAPI:
+               moderator: Moderator | None = None, audio_dir: Path | None = None,
+               voice: GeminiVoice | None = None) -> FastAPI:
     cfg = cfg or Config.load()
+    if not logging.getLogger().handlers:      # uvicorn sets up only its own loggers: show ours (info and up)
+        logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(name)s: %(message)s")
     store = store or Store(cfg.db_path)
     moderator = moderator or make_moderator(cfg)
     if audio_dir is None and cfg.db_path != ":memory:":
         audio_dir = Path(cfg.db_path).parent / "audio"
     cast = scene.load_cast()
+    if voice is None and cfg.gemini_voices and cfg.gemini_api_key:
+        voice = GeminiVoice(cfg.gemini_api_key)
+    own_lines = Path(cfg.db_path).parent / "gemini-lines" if cfg.db_path != ":memory:" else None
+    gemini_busy: set[int] = set()      # being voiced by Gemini now: not offered to the phone
+    gemini_tried: set[int] = set()     # tried (done or failed): the phone does the rest
     player = Player(cfg, store, FPP(cfg.fpp_host, cfg.fpp_password), audio_dir) if audio_dir else None
 
     @asynccontextmanager
@@ -94,6 +104,8 @@ def create_app(cfg: Config | None = None, store: Store | None = None,
         if out.status == "pending" and out.id is not None:
             notify.held(cfg.notify_service, out.id, store.get(out.id)["text"], out.reason)
         log.info("message %s from %s: %s (%s)", out.id, msg.source, out.status, out.reason)  # no sender, no text
+        if out.status == "approved" and out.id is not None:
+            start_gemini(out.id)
         return {"id": out.id, "status": out.status, "reply": out.reply, "speak": out.speak}
 
     @app.post("/api/message/{msg_id}/audio", dependencies=[Depends(phone_only)])
@@ -127,7 +139,7 @@ def create_app(cfg: Config | None = None, store: Store | None = None,
             return []
         out = []
         for r in store.db.execute("SELECT id, text FROM messages WHERE status = 'approved' ORDER BY id LIMIT 20"):
-            if (audio_dir / f"{r['id']}.wav").exists():
+            if (audio_dir / f"{r['id']}.wav").exists() or r["id"] in gemini_busy:
                 continue
             todo = [ln for ln in scene.lines(r["id"], r["text"], cast) if not line_wav(r["id"], ln["n"]).exists()]
             out.append({"id": r["id"], "lines": todo})
@@ -149,19 +161,76 @@ def create_app(cfg: Config | None = None, store: Store | None = None,
         paths = [line_wav(msg_id, ln["n"]) for ln in script]
         if not all(p.exists() for p in paths):
             return {"ok": True, "complete": False}
+        try:
+            ms = finish_scene(msg_id, script, paths, pitched=True, by="phone (Kokoro)")
+        except Exception:
+            line_wav(msg_id, n).unlink(missing_ok=True)
+            raise HTTPException(status_code=422, detail="couldn't read that WAV")
+        return {"ok": True, "complete": True, "seconds": ms / 1000}
+
+    def finish_scene(msg_id: int, script: list[dict], paths: list[Path], pitched: bool, by: str) -> int:
+        """Join the line WAVs into the scene and render its sequence; tidy the pieces away."""
         wav, seq = audio_dir / f"{msg_id}.wav", audio_dir / f"{msg_id}.fseq"
         try:
-            tracks = scene.assemble(script, paths, wav, cast, render.LEAD_IN_MS, render.STEP_MS, render.SLOTS)
+            tracks = scene.assemble(script, paths, wav, cast, render.LEAD_IN_MS, render.STEP_MS, render.SLOTS,
+                                    pitched=pitched)
             ms = render.render_tracks(tracks, seq, names(msg_id)[2], seed=msg_id)
         except Exception as e:
             log.error("scene for message %s failed: %s", msg_id, e)
             wav.unlink(missing_ok=True)
-            line_wav(msg_id, n).unlink(missing_ok=True)
-            raise HTTPException(status_code=422, detail="couldn't read that WAV")
+            raise
         for p in paths:
             p.unlink(missing_ok=True)
-        log.info("scene for message %s: %d lines, sequence %.1f s", msg_id, len(script), ms / 1000)
-        return {"ok": True, "complete": True, "seconds": ms / 1000}
+        log.info("scene for message %s by %s: %d lines, sequence %.1f s", msg_id, by, len(script), ms / 1000)
+        return ms
+
+    def start_gemini(msg_id: int) -> threading.Thread | None:
+        """Voice an approved message's scene with Gemini on a thread; the phone does it if this can't."""
+        if voice is None or audio_dir is None or msg_id in gemini_tried or not voice.available():
+            return None
+        gemini_busy.add(msg_id)          # before returning, so the phone's next poll skips it
+        t = threading.Thread(target=voice_with_gemini, args=(msg_id,), name=f"gemini-{msg_id}", daemon=True)
+        t.start()
+        return t
+
+    def voice_with_gemini(msg_id: int) -> None:
+        row = store.get(msg_id)
+        try:
+            if row is None or row["status"] != "approved":
+                return
+            script = scene.lines(msg_id, row["text"], cast)
+            if not all(cast[ln["character"]].gemini_voice for ln in script):
+                raise VoiceUnavailable("a character has no Gemini voice")
+            audio_dir.mkdir(parents=True, exist_ok=True)
+            paths, live = [], 0
+            for ln in script:
+                v = cast[ln["character"]]
+                out = line_wav(msg_id, ln["n"])
+                kept = None if ln["n"] == 1 else find_line(ln["character"], ln["text"], own_lines)
+                if kept:
+                    out.write_bytes(kept.read_bytes())
+                else:
+                    wav = voice.speak(ln["text"], v.gemini_voice, v.gemini_style)
+                    live += 1
+                    out.write_bytes(wav)
+                    if ln["n"] != 1 and own_lines is not None:      # a fixed line: keep it for next time
+                        own_lines.mkdir(parents=True, exist_ok=True)
+                        (own_lines / line_file(ln["character"], ln["text"])).write_bytes(wav)
+                paths.append(out)
+            finish_scene(msg_id, script, paths, pitched=False, by=f"Gemini ({live} voiced live)")
+        except VoiceUnavailable as e:
+            log.info("message %s: Gemini can't voice it (%s), the phone will (Kokoro)", msg_id, e)
+            for ln in scene.lines(msg_id, row["text"], cast) if row else []:
+                line_wav(msg_id, ln["n"]).unlink(missing_ok=True)
+        except Exception as e:
+            log.error("message %s: Gemini voicing failed: %s", msg_id, e)
+            for ln in scene.lines(msg_id, row["text"], cast) if row else []:
+                line_wav(msg_id, ln["n"]).unlink(missing_ok=True)
+        finally:
+            gemini_tried.add(msg_id)
+            gemini_busy.discard(msg_id)
+
+    app.state.start_gemini = start_gemini      # for the tests
 
     @app.get("/api/message/{msg_id}/{kind}", dependencies=[Depends(phone_only)])
     def download(msg_id: int, kind: str) -> FileResponse:
@@ -200,6 +269,8 @@ def create_app(cfg: Config | None = None, store: Store | None = None,
             raise HTTPException(status_code=400)
         if not store.set_status(msg_id, "approved" if action == "approve" else "rejected", "by hand", "rob"):
             raise HTTPException(status_code=404)
+        if action == "approve":
+            start_gemini(msg_id)
         return RedirectResponse("../", status_code=303)
 
     @app.post("/settings", dependencies=[Depends(admin_only)])

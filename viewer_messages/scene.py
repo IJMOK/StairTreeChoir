@@ -60,6 +60,8 @@ class Voice:
     speed: float
     pitch: float     # semitones, applied by assemble()
     lang: str = "en-gb"   # pronunciation: en-gb or en-us (the American voices)
+    gemini_voice: str = ""   # Gemini's prebuilt voice (voice_gemini.py); blank = Kokoro only
+    gemini_style: str = ""   # how Gemini should sound: a description of the character
 
 
 def load_cast(path: Path | None = None) -> dict[str, Voice]:
@@ -68,7 +70,8 @@ def load_cast(path: Path | None = None) -> dict[str, Voice]:
         raise FileNotFoundError("data/voices.json")
     chars = json.loads(src.read_text(encoding="utf-8"))["characters"]
     return {name: Voice(name, c["slot"], k["sid"], float(k.get("speed", 1.0)), float(k.get("pitch", 0)),
-                        k.get("lang", "en-gb"))
+                        k.get("lang", "en-gb"), (c.get("gemini") or {}).get("voice", ""),
+                        (c.get("gemini") or {}).get("style", ""))
             for name, c in chars.items() if (k := c.get("kokoro"))}
 
 
@@ -203,7 +206,7 @@ def _write(path: Path, a: array.array, rate: int) -> None:
 
 
 def assemble(script: list[dict], wavs: list[Path], out_wav: Path, cast: dict[str, Voice],
-             lead_in_ms: int, frame_ms: int = 50, slots: int = 6) -> list[list[str]]:
+             lead_in_ms: int, frame_ms: int = 50, slots: int = 6, pitched: bool = True) -> list[list[str]]:
     """Join the lines into out_wav (with lead_in_ms of silence first, to match the sequence's fade-in)
     and return each tree's mouth track (frames after the lead-in), speakers only."""
     rate = None
@@ -216,7 +219,8 @@ def assemble(script: list[dict], wavs: list[Path], out_wav: Path, cast: dict[str
             raise ValueError("lines have different sample rates")
         for hz in TONES_HZ:
             a = _notch(a, rate, hz)
-        pieces.append((line["slot"], _repitch(a, cast[line["character"]].pitch), line["text"]))
+        semitones = cast[line["character"]].pitch if pitched else 0   # pitch is for Kokoro voices only
+        pieces.append((line["slot"], _repitch(a, semitones), line["text"]))
     per_frame = rate * frame_ms // 1000
     gap = array.array("h", bytes(2 * (rate * GAP_MS // 1000 // per_frame) * per_frame))
     audio = array.array("h", bytes(2 * (rate * lead_in_ms // 1000)))

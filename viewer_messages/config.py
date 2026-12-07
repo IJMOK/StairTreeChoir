@@ -28,6 +28,7 @@ class Config:
     ai_model: str = "claude-opus-5-5"
     gemini_api_key: str = ""           # Rob, 6 Dec 2026: Gemini free tier; used instead of Claude when set
     gemini_model: str = "gemini-3.5-flash-lite"   # free tier, Google's pick for new projects (Dec 2026)
+    gemini_voices: bool = True         # Rob, 7 Dec 2026: voice scenes with Gemini TTS when it can (voice_gemini.py)
     per_sender_gap_min: int = 10       # one message per sender per 10 minutes
     per_sender_daily: int = 3          # and at most 3 a day
     max_waiting: int = 20              # approved but not yet played; beyond this, "busy"
