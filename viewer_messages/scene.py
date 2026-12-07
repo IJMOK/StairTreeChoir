@@ -31,21 +31,25 @@ MAX_SPEED = 1.05        # nobody speaks faster than this
 ANNOUNCER = "Holly"
 READERS = ("Ivy", "Noel", "Jingle", "Bramble", "Pip", "Holly")   # whose turn, by message id
 
+# Plain words only (Rob, 7 Dec 2026): Kokoro mangles noises like "Hmm", "Oh", "Ooh", "Aww" and "Shh"
+# into odd synthetic syllables, so no line uses them. tests check this.
 ANNOUNCE = (
     "Places, everyone! We've got a message!",
-    "Shush, everyone! A message has come in!",
-    "Ooh, a message! Quiet please!",
+    "Quiet please, everyone! A message has come in!",
+    "Look, everyone, a message! Quiet please!",
     "Attention, choir! We have a message.",
 )
+IVY_ANNOUNCES = "A message! Holly, you read this one!"     # when it's Holly's turn to read
 # Warm and general: they must suit any message that passed the filters, happy or sad.
 REACT = {
     "Holly": ("Thank you! That's lovely.", "Wonderful. Thank you!"),
-    "Ivy": ("Aww, that's lovely!", "Aww, thank you!"),
+    "Ivy": ("That's so lovely!", "Thank you so much!"),
     "Noel": ("Bravo! Merry Christmas!", "Simply marvellous."),
-    "Jingle": ("Yay! Merry Christmas!", "Ooh, I love messages!"),
-    "Bramble": ("Hmm? Oh. Lovely. Merry Christmas.", "I wasn't asleep. Lovely."),
-    "Pip": ("Merry Christmas!", "Ooh, thank you!"),
+    "Jingle": ("Hooray! Merry Christmas!", "I love messages!"),
+    "Bramble": ("Is it morning? Lovely. Merry Christmas.", "I wasn't asleep. Lovely."),
+    "Pip": ("Merry Christmas!", "Thank you!"),
 }
+NOISES = ("hmm", "oh", "ooh", "aww", "shh", "shush", "yay", "um", "uh", "ah")   # never in our own lines
 
 
 @dataclass(frozen=True)
@@ -85,7 +89,7 @@ def lines(msg_id: int, text: str, cast: dict[str, Voice]) -> list[dict]:
     announcer = ANNOUNCER if reader != ANNOUNCER else "Ivy"
     others = [c for c in REACT if c not in (reader, announcer) and c in cast]
     reactors = rng.sample(others, k=min(len(others), rng.choice((1, 2))))
-    script = [(announcer, rng.choice(ANNOUNCE) if announcer == ANNOUNCER else "Ooh, a message! Holly, you read it!"),
+    script = [(announcer, rng.choice(ANNOUNCE) if announcer == ANNOUNCER else IVY_ANNOUNCES),
               (reader, text)]
     script += [(c, rng.choice(REACT[c])) for c in reactors]
     out = []

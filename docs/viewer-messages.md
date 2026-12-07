@@ -109,6 +109,9 @@ shifts also sped voices up (Pip +3 semitones at speed 1.05 ran 25% fast). Now: s
 (READ_SLOW), nobody above 1.05 (MAX_SPEED), 0.4 s between lines, and scene.assemble() finishes with
 `_for_outdoors`: 120 Hz high-pass, +4 dB presence at 3 kHz, speech to -15 dBFS like the announcements,
 soft peak limit at -1 dBFS. Before/after of message #6: previews/voice-clarity/.
+Our own lines use plain words only (7 Dec): Kokoro turns "Hmm", "Oh", "Ooh", "Aww" and "Shh" into odd
+synthetic syllables (Rob: "the way the voice is generated"), so ANNOUNCE/REACT avoid them (scene.NOISES,
+checked by a test). All the lines in their voices: previews/scene-lines/.
 
 ## Lip-sync and playback (phases 4-5)
 

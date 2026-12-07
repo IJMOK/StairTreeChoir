@@ -6169,7 +6169,10 @@ shifts also sped voices up (Pip +3 semitones at speed 1.05 ran 25% fast). Now: s
 (table above; every voice at or under 1.05x real time after pitching), the message itself read 10% slower<br />
 (READ_SLOW), nobody above 1.05 (MAX_SPEED), 0.4 s between lines, and scene.assemble() finishes with<br />
 <code>_for_outdoors</code>: 120 Hz high-pass, +4 dB presence at 3 kHz, speech to -15 dBFS like the announcements,<br />
-soft peak limit at -1 dBFS. Before/after of message #6: previews/voice-clarity/.</p>
+soft peak limit at -1 dBFS. Before/after of message #6: previews/voice-clarity/.<br />
+Our own lines use plain words only (7 Dec): Kokoro turns &quot;Hmm&quot;, &quot;Oh&quot;, &quot;Ooh&quot;, &quot;Aww&quot; and &quot;Shh&quot; into odd<br />
+synthetic syllables (Rob: &quot;the way the voice is generated&quot;), so ANNOUNCE/REACT avoid them (scene.NOISES,<br />
+checked by a test). All the lines in their voices: previews/scene-lines/.</p>
 <h2 id="viewer-messages/lip-sync-and-playback-phases-4-5">Lip-sync and playback (phases 4-5)</h2>
 <p><strong>No Rhubarb</strong> (no ARM build for the add-on, and the words are already known): viewer_messages/lipsync.py<br />
 turns the text into the tree's mouth shapes letter by letter (digraphs first: th, sh, ee, oo...), measures<br />

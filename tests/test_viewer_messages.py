@@ -393,3 +393,12 @@ def test_outdoor_processing_hits_the_announcement_level():
     assert -17 < 20 * math.log10(rms / 32768) < -13      # ~-15 dBFS
     assert max(abs(x) for x in out) <= 32767 * scene.PEAK + 1
     assert scene._for_outdoors(_array.array("h"), rate) == _array.array("h")
+
+
+def test_our_own_lines_use_plain_words_not_noises():
+    import re
+    from viewer_messages import scene
+    ours = list(scene.ANNOUNCE) + [scene.IVY_ANNOUNCES] + [x for v in scene.REACT.values() for x in v]
+    for line in ours:
+        words = set(re.findall(r"[a-z]+", line.lower()))
+        assert not words & set(scene.NOISES), line
