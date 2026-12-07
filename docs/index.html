@@ -6132,24 +6132,24 @@ in sherpa-onnx's kokoro-multi-lang-v1_0, sorted voice names from af_alloy 0):</p
 <td>4</td>
 <td>Jingle</td>
 <td>am_puck (18)</td>
-<td>1.2</td>
-<td>+1</td>
+<td>1.0</td>
+<td>+0.5</td>
 <td>American</td>
 </tr>
 <tr>
 <td>5</td>
 <td>Bramble</td>
 <td>am_onyx (17)</td>
-<td>0.85</td>
-<td>−1</td>
+<td>0.9</td>
+<td>−0.5</td>
 <td>American</td>
 </tr>
 <tr>
 <td>6 (left)</td>
 <td>Pip</td>
 <td>af_jessica (4)</td>
-<td>1.05</td>
-<td>+3</td>
+<td>0.92</td>
+<td>+1.5</td>
 <td>American</td>
 </tr>
 </tbody>
@@ -6163,6 +6163,13 @@ the add-on agree without storing it. Reactions are warm and general, to suit any
 add-on notches 4.8 and 9.6 kHz anyway.</li>
 <li>Phone timing: three lines in 7.7 s with the int8 model; the full model is slower (measure).</li>
 </ul>
+<p><strong>Clearer outdoors (Rob, 7 Dec 2026: the voices were hard to follow in front of the choir).</strong> Measured:<br />
+messages were ~5 dB quieter than the show's announcements (speech -20.4 vs -15.4 dBFS), and the pitch<br />
+shifts also sped voices up (Pip +3 semitones at speed 1.05 ran 25% fast). Now: speeds and pitches eased<br />
+(table above; every voice at or under 1.05x real time after pitching), the message itself read 10% slower<br />
+(READ_SLOW), nobody above 1.05 (MAX_SPEED), 0.4 s between lines, and scene.assemble() finishes with<br />
+<code>_for_outdoors</code>: 120 Hz high-pass, +4 dB presence at 3 kHz, speech to -15 dBFS like the announcements,<br />
+soft peak limit at -1 dBFS. Before/after of message #6: previews/voice-clarity/.</p>
 <h2 id="viewer-messages/lip-sync-and-playback-phases-4-5">Lip-sync and playback (phases 4-5)</h2>
 <p><strong>No Rhubarb</strong> (no ARM build for the add-on, and the words are already known): viewer_messages/lipsync.py<br />
 turns the text into the tree's mouth shapes letter by letter (digraphs first: th, sh, ee, oo...), measures<br />

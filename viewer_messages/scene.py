@@ -25,7 +25,9 @@ from . import lipsync
 HERE = Path(__file__).resolve().parent
 VOICES = (HERE.parent / "data" / "voices.json", HERE / "voices.json")   # repo, then the add-on's bundled copy
 
-GAP_MS = 250            # between lines
+GAP_MS = 400            # between lines (250 was too quick to follow outdoors, Rob 7 Dec 2026)
+READ_SLOW = 0.9         # the message itself is read 10% slower than the character talks
+MAX_SPEED = 1.05        # nobody speaks faster than this
 ANNOUNCER = "Holly"
 READERS = ("Ivy", "Noel", "Jingle", "Bramble", "Pip", "Holly")   # whose turn, by message id
 
@@ -89,8 +91,9 @@ def lines(msg_id: int, text: str, cast: dict[str, Voice]) -> list[dict]:
     out = []
     for n, (who, said) in enumerate(script):
         v = cast[who]
+        speed = min(v.speed, MAX_SPEED) * (READ_SLOW if n == 1 else 1.0)   # line 1 is the message
         out.append({"n": n, "character": who, "slot": v.slot, "text": speakable(said), "sid": v.sid,
-                    "speed": v.speed, "lang": v.lang})
+                    "speed": round(speed, 3), "lang": v.lang})
     return out
 
 
@@ -108,21 +111,67 @@ def _read(path: Path) -> tuple[array.array, int]:
 TONES_HZ = (4800, 9600)   # Kokoro int8's steady whine (rate / 5 and its double at 24 kHz), heard as a beep
 
 
+def _biquad(a, b0: float, b1: float, b2: float, a0: float, a1: float, a2: float) -> list[float]:
+    """One RBJ biquad over the samples (floats out, so stages can follow without clipping)."""
+    b0, b1, b2, a1, a2 = b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0
+    out = [0.0] * len(a)
+    x1 = x2 = y1 = y2 = 0.0
+    for i, x in enumerate(a):
+        y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        x2, x1, y2, y1 = x1, x, y1, y
+        out[i] = y
+    return out
+
+
+def _to_pcm(f: list[float]) -> array.array:
+    return array.array("h", (max(-32768, min(32767, int(y))) for y in f))
+
+
 def _notch(a: array.array, rate: int, f0: float, q: float = 25.0) -> array.array:
     """Remove one steady tone (RBJ biquad notch), leaving the voice alone."""
     if f0 >= rate / 2:
         return a
     w0 = 2 * math.pi * f0 / rate
     alpha = math.sin(w0) / (2 * q)
-    a0 = 1 + alpha
-    b0, b1, b2 = 1 / a0, -2 * math.cos(w0) / a0, 1 / a0
-    a1, a2 = -2 * math.cos(w0) / a0, (1 - alpha) / a0
-    out = array.array("h", bytes(2 * len(a)))
-    x1 = x2 = y1 = y2 = 0.0
-    for i, x in enumerate(a):
-        y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
-        x2, x1, y2, y1 = x1, x, y1, y
-        out[i] = max(-32768, min(32767, int(y)))
+    return _to_pcm(_biquad(a, 1, -2 * math.cos(w0), 1, 1 + alpha, -2 * math.cos(w0), 1 - alpha))
+
+
+# --- making it carry outdoors (Rob, 7 Dec 2026: "difficult to pick up in front of the choir") ------
+HIGHPASS_HZ = 120       # small outdoor speakers: the boom below this only muddies the words
+PRESENCE_HZ, PRESENCE_DB = 3000, 4.0   # consonants: where speech intelligibility lives
+TARGET_DBFS = -15.0     # average level while speaking: the show's own announcements measure -15 to -16
+PEAK = 0.89             # -1 dBFS ceiling
+
+
+def _for_outdoors(a: array.array, rate: int) -> array.array:
+    """High-pass, presence lift, loudness to match the announcements, gentle peak limit."""
+    if not a:
+        return a
+    w0 = 2 * math.pi * HIGHPASS_HZ / rate
+    alpha = math.sin(w0) / (2 * 0.707)
+    c = math.cos(w0)
+    f = _biquad(a, (1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + alpha, -2 * c, 1 - alpha)
+    w0 = 2 * math.pi * PRESENCE_HZ / rate
+    A = 10 ** (PRESENCE_DB / 40)
+    alpha = math.sin(w0) / (2 * 1.0)
+    c = math.cos(w0)
+    f = _biquad(f, 1 + alpha * A, -2 * c, 1 - alpha * A, 1 + alpha / A, -2 * c, 1 - alpha / A)
+    win = max(1, rate // 20)                        # loudness of the 50 ms windows that are speech
+    levels = [sum(y * y for y in f[i:i + win]) / win for i in range(0, len(f) - win + 1, win)]
+    speech = [m for m in levels if m > (32768 * 10 ** (-45 / 20)) ** 2]
+    if not speech:
+        return _to_pcm(f)
+    rms = math.sqrt(sum(speech) / len(speech))
+    gain = 32768 * 10 ** (TARGET_DBFS / 20) / rms
+    ceiling, knee = 32767 * PEAK, 32767 * PEAK * 0.7
+    out = array.array("h", bytes(2 * len(f)))
+    for i, y in enumerate(f):
+        y *= gain
+        m = abs(y)
+        if m > knee:                                # soft knee: peaks bend under the ceiling
+            m = knee + (ceiling - knee) * math.tanh((m - knee) / (ceiling - knee))
+            y = math.copysign(m, y)
+        out[i] = int(y)
     return out
 
 
@@ -183,7 +232,7 @@ def assemble(script: list[dict], wavs: list[Path], out_wav: Path, cast: dict[str
         if i < len(pieces) - 1:
             audio.extend(gap)
             frames_total += len(gap) // per_frame
-    _write(out_wav, audio, rate)
+    _write(out_wav, _for_outdoors(audio, rate), rate)
     tracks = [["rest"] * frames_total for _ in range(slots)]
     for slot, start, mouth in spans:
         tracks[slot - 1][start:start + len(mouth)] = mouth

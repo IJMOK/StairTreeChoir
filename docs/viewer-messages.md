@@ -90,9 +90,9 @@ in sherpa-onnx's kokoro-multi-lang-v1_0, sorted voice names from af_alloy 0):
 | 1 (right) | Holly | bf_emma (21) | 0.95 | 0 | British |
 | 2 | Ivy | bf_isabella (22) | 1.0 | 0 | British |
 | 3 | Noel | bm_fable (25) | 0.95 | 0 | British |
-| 4 | Jingle | am_puck (18) | 1.2 | +1 | American |
-| 5 | Bramble | am_onyx (17) | 0.85 | −1 | American |
-| 6 (left) | Pip | af_jessica (4) | 1.05 | +3 | American |
+| 4 | Jingle | am_puck (18) | 1.0 | +0.5 | American |
+| 5 | Bramble | am_onyx (17) | 0.9 | −0.5 | American |
+| 6 (left) | Pip | af_jessica (4) | 0.92 | +1.5 | American |
 
 - The scene (viewer_messages/scene.py) is worked out from the message id and text alone, so the phone and
   the add-on agree without storing it. Reactions are warm and general, to suit any message.
@@ -101,6 +101,14 @@ in sherpa-onnx's kokoro-multi-lang-v1_0, sorted voice names from af_alloy 0):
 - The int8 Kokoro model whines at 4.8 kHz (a fifth of 24 kHz); the phone now has the full model, and the
   add-on notches 4.8 and 9.6 kHz anyway.
 - Phone timing: three lines in 7.7 s with the int8 model; the full model is slower (measure).
+
+**Clearer outdoors (Rob, 7 Dec 2026: the voices were hard to follow in front of the choir).** Measured:
+messages were ~5 dB quieter than the show's announcements (speech -20.4 vs -15.4 dBFS), and the pitch
+shifts also sped voices up (Pip +3 semitones at speed 1.05 ran 25% fast). Now: speeds and pitches eased
+(table above; every voice at or under 1.05x real time after pitching), the message itself read 10% slower
+(READ_SLOW), nobody above 1.05 (MAX_SPEED), 0.4 s between lines, and scene.assemble() finishes with
+`_for_outdoors`: 120 Hz high-pass, +4 dB presence at 3 kHz, speech to -15 dBFS like the announcements,
+soft peak limit at -1 dBFS. Before/after of message #6: previews/voice-clarity/.
 
 ## Lip-sync and playback (phases 4-5)
 

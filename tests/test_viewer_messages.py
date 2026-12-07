@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 import json
+import math
 import pytest
 
 pytest.importorskip("fastapi")
@@ -358,3 +359,37 @@ def test_gemini_request_shape(monkeypatch):
     assert seen["url"].endswith("/models/gemini-3.5-flash-lite:generateContent") and seen["key"] == "secret"
     assert "Merry Christmas" in seen["body"]["contents"][0]["parts"][0]["text"]
     assert seen["body"]["generationConfig"]["responseMimeType"] == "application/json"
+
+
+# --- clearer outdoors (7 Dec 2026) ---------------------------------------------------------------
+
+def test_message_is_read_slower_and_nobody_rushes():
+    from viewer_messages import scene
+    cast = scene.load_cast()
+    for msg_id in range(12):
+        script = scene.lines(msg_id, "Merry Christmas from number nine", cast)
+        for line in script:
+            v = cast[line["character"]]
+            limit = min(v.speed, scene.MAX_SPEED)
+            expect = limit * scene.READ_SLOW if line["n"] == 1 else limit
+            assert line["speed"] == round(expect, 3)
+            assert line["speed"] <= scene.MAX_SPEED
+
+
+def test_no_voice_sounds_faster_than_real_time_after_pitching():
+    from viewer_messages import scene
+    for v in scene.load_cast().values():          # a pitch shift by resampling speeds it up too
+        assert v.speed * 2 ** (v.pitch / 12) <= 1.05, v.character
+
+
+def test_outdoor_processing_hits_the_announcement_level():
+    import array as _array
+    from viewer_messages import scene
+    rate = 24000
+    quiet = _array.array("h", (int(2000 * math.sin(2 * math.pi * 400 * i / rate)) for i in range(rate)))
+    out = scene._for_outdoors(quiet, rate)
+    win = rate // 20
+    rms = math.sqrt(sum(x * x for x in out[win:-win]) / (len(out) - 2 * win))
+    assert -17 < 20 * math.log10(rms / 32768) < -13      # ~-15 dBFS
+    assert max(abs(x) for x in out) <= 32767 * scene.PEAK + 1
+    assert scene._for_outdoors(_array.array("h"), rate) == _array.array("h")
