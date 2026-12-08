@@ -41,7 +41,7 @@ Between the pieces: 1 s of dark so the songs don't run into each other (Rob, 16 
 
 ## The choir
 
-Six characters, one per sequence slot (left to right as you face them), so every site gets the same cast whichever physical trees it has. Names and voices are proposals. Their backstories, name-tag lines and answers for curious visitors: [backstory.md](backstory.md).
+Six characters, one per sequence slot (right to left as you face them: slot 1, Holly, is on the right), so every site gets the same cast whichever physical trees it has. Names and voices are proposals. Their backstories, name-tag lines and answers for curious visitors: [backstory.md](backstory.md).
 
 | Slot | Name | Character | Voice (ElevenLabs, 24 Oct 2026) | Piper fallback |
 |---|---|---|---|---|

@@ -1,0 +1,56 @@
+# Home Assistant add-on: Stair Tree Choir viewer messages (docs/viewer-messages.md).
+# Install as a local add-on: copy this folder (after `python -m tools.addon_bundle`) to /addons on the Pi 5.
+name: Stair Tree Choir messages
+version: "0.7.0"
+slug: stair_tree_messages
+description: Viewers' messages for the singing trees - filter, queue and review
+arch:
+  - aarch64
+init: false
+homeassistant_api: true  # to notify Rob's phone when a message is held
+startup: application
+boot: auto
+ingress: true            # the review page opens inside Home Assistant (sidebar), behind HA's login
+ingress_port: 8099
+panel_icon: mdi:message-text
+panel_title: Tree messages
+ports:
+  8099/tcp: 8099         # the phone posts here on the LAN (shared-secret header)
+ports_description:
+  8099/tcp: Message API for the phone
+options:
+  shared_secret: ""
+  anthropic_api_key: ""
+  gemini_api_key: ""     # free (Google AI Studio); used instead of Claude when set
+  gemini_model: gemini-3.5-flash-lite
+  gemini_voices: true   # voice the scenes with Gemini (free: ~20 a day), else the phone's Kokoro
+  max_chars: 120
+  show_start: "16:00"
+  show_end: "21:00"
+  auto_approve: true
+  ai_moderation: true
+  per_sender_gap_min: 10
+  per_sender_daily: 3
+  max_waiting: 20
+  notify_service: notify.mobile_app_pixel_8a   # Rob's phone only; blank = no notifications
+  fpp_enabled: false     # off until Rob has watched a test, outside show night
+  fpp_host: 192.168.0.220
+  fpp_password: ""
+schema:
+  shared_secret: password
+  anthropic_api_key: password
+  gemini_api_key: password
+  gemini_model: str?
+  gemini_voices: bool
+  max_chars: int(20,300)
+  show_start: match(^\d\d:\d\d$)
+  show_end: match(^\d\d:\d\d$)
+  auto_approve: bool
+  ai_moderation: bool
+  per_sender_gap_min: int(0,240)
+  per_sender_daily: int(1,50)
+  max_waiting: int(1,200)
+  notify_service: str?
+  fpp_enabled: bool
+  fpp_host: str
+  fpp_password: password

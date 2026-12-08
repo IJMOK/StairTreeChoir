@@ -124,8 +124,9 @@ class Scene:
             self.move(t, a, b, eyes="roll")
 
     def passer_by(self, a, right_to_left=True, step=0.3, each=1.8):
-        """Someone walks past: the trees nearest them notice first; eyes follow them across."""
-        order = list(reversed(ALL)) if right_to_left else ALL
+        """Someone walks past: the trees nearest them notice first; eyes follow them across.
+        Slot 1 (Holly) is on the right as you face the trees, so right to left starts with her."""
+        order = list(ALL) if right_to_left else list(reversed(ALL))
         first, last = ("right", "left") if right_to_left else ("left", "right")
         for k, t in enumerate(order):
             x = a + k * step
@@ -175,7 +176,7 @@ def waiting_scenes() -> list[Scene]:
 
     s = Scene("Mexican wave: down the line, back in everyone's own colour, then faster; Bramble is late",
               S, [sec(999, "rainbow_wash", "glance", palette="rainbow")])
-    s.move(HOLLY, 1.5, 4.0, eyes="right", mouth="MBP")
+    s.move(HOLLY, 1.5, 4.0, eyes="left", mouth="MBP")
     s.wave(4.5, ALL, GOLD)
     s.giggle(JINGLE, 8.5, 1.6)
     s.bounce(JINGLE, 8.5, 11.0)
@@ -309,7 +310,7 @@ def waiting_scenes() -> list[Scene]:
     s.bounce(JINGLE, 10, 15)
     s.move(NOEL, 11, 15, eyes="rainbow")
     s.giggle(PIP, 12, 1.2, sparkle=False)
-    s.move(HOLLY, 15, 17, eyes="right", mouth="O")
+    s.move(HOLLY, 15, 17, eyes="left", mouth="O")
     for t in ALL:
         s.move(t, 17, 20, eyes="open", mouth="MBP")
     s.passer_by(24, right_to_left=False)
@@ -349,7 +350,7 @@ def waiting_scenes() -> list[Scene]:
             a = 2 + (r - 1) * 3 + (t - 1) * 0.25
             c = ["#FF0000", "#FF7A00", "#FFE600", "#00E05A", "#0090FF", "#7A00FF"][(t - 1 - r) % 6]
             s.move(t, a, 20, outline={"look": "glow", "palette": [c]})
-            s.move(t, a, a + 0.8, eyes="left" if t > 1 else "right")
+            s.move(t, a, a + 0.8, eyes="right" if t > 1 else "left")   # towards Holly, on the right
     s.move(PIP, 20, 23, outline={"look": "sparkle", "palette": "rainbow"}, mouth="O")
     s.look_at(20.3, 23.5, PIP)
     s.shush(23.5, PIP)
@@ -377,7 +378,7 @@ def waiting_scenes() -> list[Scene]:
     for t in ALL:
         s.move(t, 32, 40, eyes="heavy")
     s.hum(ALL, 34, 40)
-    s.move(HOLLY, 45, 50, eyes="right")
+    s.move(HOLLY, 45, 50, eyes="left")
     for t in ALL:
         s.move(t, 50, 52.5, eyes="open")
     out.append(s)
@@ -525,7 +526,7 @@ def night_scenes() -> list[Scene]:
         s.move(t, 0, S, eyes="closed")
     s.move(NOEL, 20, 40, mouth="snore")
     s.move(HOLLY, 40, 43, eyes="heavy")
-    s.move(HOLLY, 43, 47, eyes="right", eyes_bright=60)
+    s.move(HOLLY, 43, 47, eyes="left", eyes_bright=60)
     s.move(HOLLY, 47, S, eyes="heavy")
     for t in (IVY, NOEL, JINGLE, PIP):
         s.move(t, 46, S, eyes="heavy")
@@ -683,7 +684,7 @@ def morning_scenes() -> list[Scene]:
     s.passer_by(16, right_to_left=False)
     s.giggle(PIP, 22, 1.6)
     s.wave(26.0, ALL, DAYLIGHT[2], step=0.4, dur=1.6, mouth="AI")
-    s.move(HOLLY, 32, 35, eyes="right", mouth="MBP")
+    s.move(HOLLY, 32, 35, eyes="left", mouth="MBP")
     s.passer_by(36)
     out.append(s)
 

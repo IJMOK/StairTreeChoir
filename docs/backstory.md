@@ -12,7 +12,7 @@ For anyone running a show night, and for the name tags. The six characters are i
 
 ## The six
 
-Left to right as you face them. At a site with fewer trees, the first ones along are the ones you meet: Holly is always on the left.
+Right to left as you face them (slot 1, Holly, is on the right: the xLights layout, Rob 5 Dec 2026). At a site with fewer trees, the first ones along are the ones you meet: Holly is always on the right.
 
 ### 1. Holly: the conductor
 
@@ -80,7 +80,7 @@ Pip was the **little step at the turn** of the spiral, the one everyone forgot w
 |---|---|
 | Are they real wood? | Yes, solid oak: they were the steps of a spiral staircase. |
 | How do they sing? | Each tree has 92 lights and its own little computer on the back. A player in the box sends every tree its lights and plays the voices through the speaker. |
-| Who's who? | Holly's on the left; then Ivy, Noel, Jingle, Bramble, Pip. |
+| Who's who? | Holly's on the right; then Ivy, Noel, Jingle, Bramble, and Pip on the left. |
 | Why is that one blue? | That's Bramble. He's asleep. Holly will wake him up in a minute. |
 | When's the next show? | The trees announce it every quarter of an hour. Shows are at 5, 6, 7 and 8. |
 | Can I touch them? | Please don't: they're plugged in, and Bramble's a light sleeper. |

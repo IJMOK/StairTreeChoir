@@ -69,22 +69,27 @@ def test_eye_moves_switch_the_faces_eyes_off():
     faces, effects, sing = ars.plan_song(arr, LINES, [1.0, 2.0, 3.0, 4.0], 6000)
     eyes4 = [e for e in effects if e.target == "StairTree4/Eyes"]
     assert eyes4 and all(not ars.inside(e.start, sing[4]) for e in eyes4)   # watches only while resting
-    assert eyes4[0].settings["Skips_StartPos"] == fx.EYE_POS["left"]       # A (trees 1-3) sings line 1
+    assert eyes4[0].settings["Skips_StartPos"] == fx.EYE_POS["right"]      # A (trees 1-3, to its right) sings line 1
     for a, b, s in faces[4]:
         off = any(e.start <= a < e.end for e in eyes4)
         assert ("Faces_Eyes=(off)" in s) == off
 
 
+def test_toward_follows_the_real_layout():
+    # slot 1 (Holly) is on the right as you face the trees, slot 6 (Pip) on the left
+    assert ars.toward(1, 6) == "right" and ars.toward(6, 1) == "left" and ars.toward(2.5, 3) == "right"
+
+
 def test_gaze_points_at_the_singers():
     sing = {t: [] for t in range(1, 7)}
     sing[6] = [(0, 1000)]
-    assert ars.gaze_pieces(0, 1000, 2, sing) == [(0, 1000, "right")]
+    assert ars.gaze_pieces(0, 1000, 2, sing) == [(0, 1000, "left")]     # slot 6 is on the left (Rob, 5 Dec 2026)
     assert ars.gaze_pieces(0, 1000, 6, sing) == []
 
 
 def test_guest_gazes_override_follow():
     arr = {"gazes": [{"from": 1.0, "until": 2.0, "look": "up"}, {"from": 3.0, "until": 4.0, "look": 1}]}
-    assert ars.guest_gazes(arr, 0, 5000, 3) == [(1000, 2000, "up"), (3000, 4000, "left")]
+    assert ars.guest_gazes(arr, 0, 5000, 3) == [(1000, 2000, "up"), (3000, 4000, "right")]   # Holly: on the right
     assert ars.guest_gazes(arr, 0, 5000, 1)[1] == (3000, 4000, "down")     # the phone tree looks at its phone
     follow = [(500, 1500, "right"), (1500, 2500, "left")]
     assert ars.merge_gazes(follow, ars.guest_gazes(arr, 0, 2500, 3)) == [
@@ -94,7 +99,7 @@ def test_guest_gazes_override_follow():
 def test_glances_look_at_one_tree_then_the_pavement():
     # first glance: tree 3 looks up, the others turn towards it; the third: everyone looks down
     first = {t: ars.glance_pieces(0, 25000, t)[0] for t in range(1, 7)}
-    assert {t: d for t, (_, _, d) in first.items()} == {1: "right", 2: "right", 3: "up", 4: "left", 5: "left", 6: "left"}
+    assert {t: d for t, (_, _, d) in first.items()} == {1: "left", 2: "left", 3: "up", 4: "right", 5: "right", 6: "right"}
     assert all(ars.glance_pieces(0, 25000, t)[2][2] == "down" for t in range(1, 7))
     # pieces stay inside the window and don't overlap; the turn carries on from k0
     g = ars.glance_pieces(0, 25000, 6)
@@ -175,7 +180,7 @@ def test_moves_override_mouth_eyes_and_outline():
     assert [e for e in out2 if e.start == 1000 and e.end == 3000 and e.colours == ["#FF0000"]]
     assert not [e for e in out2 if e.start < 3000 and e.end > 1000 and e.colours != ["#FF0000"]]   # carved out
     eyes3 = [e for e in effects if e.target == "StairTree3/Eyes" and e.start == 2000]
-    assert eyes3 and eyes3[0].settings["Skips_StartPos"] == fx.EYE_POS["left"]
+    assert eyes3 and eyes3[0].settings["Skips_StartPos"] == fx.EYE_POS["right"]   # Holly is on the right
     yawn = [s.split("Phoneme=")[1].split(",")[0] for a, b, s in faces[4] if 1000 <= a < 4000]
     assert yawn == ["MBP", "O", "AI", "O", "MBP"]
 

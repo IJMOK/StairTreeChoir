@@ -15,3 +15,9 @@ archive/nx-logs/
 # gen_cnc also writes a .dxf; only the .svg is kept
 cad/tree/*.dxf
 cad/previews/*.tmp.png
+
+# viewer messages: secrets for local runs, and the package copy made by tools.addon_bundle
+.env
+ha-addon/stair_tree_messages/viewer_messages/
+phone-app/build/
+phone-app/libs/
