@@ -47,10 +47,11 @@ def test_fixings_match_the_box():
 
 
 def test_no_tool_changes_inside_a_file():
-    # one tool per file (Z is touched off again after each change); 1mm end mill and drill, 2mm cut-out
+    # one tool per file (Z is touched off again after each change): V-bit, drill, 1mm end mill, 2mm cut-out
     for text in gp.gcode_job().values():
         assert "M06" not in text and "M6 " not in text
-    assert gp.CLEAR == gp.EM_D == gp.DR_D == 1.0
+    assert gp.EM_D == gp.DR_D == 1.0
+    assert "V-BIT" in gp.gcode_isolation().splitlines()[2]
     assert "2MM" in gp.gcode_outline().splitlines()[2]
 
 
@@ -59,7 +60,7 @@ def test_job_order_spares_the_end_mill():
     job = gp.gcode_job()
     assert list(job) == list(gp.JOB)
     assert "TWIST DRILL" in job["cam/2_drill_1mm_twist.nc"]
-    assert "TWIST DRILL" not in job["cam/1_isolation_1mm.nc"] + job["cam/3_bore_1mm.nc"] + job["cam/4_outline_2mm.nc"]
+    assert "TWIST DRILL" not in job["cam/1_isolation_vbit.nc"] + job["cam/3_bore_1mm.nc"] + job["cam/4_outline_2mm.nc"]
 
 
 def test_milled_copper_matches_the_netlist():
@@ -89,9 +90,40 @@ def test_v2_no_thin_copper_drawn():
     assert gp.SPOKE_W > gp.MIN_CU
 
 
-def test_v2_wire_link_joins_the_gnd_areas():
+def test_v3_gnd_pour_is_one_piece_without_a_wire_link():
+    # v2 needed W1 into the pour fenced in under the ESP32; v3's 0.45 gaps leave a copper path in
     nets, _, _ = gp.design()
-    parts = gp.components(nets["GND"])
-    groups = gp.join_by_jumpers([{p.ref.split()[0] for p in gp.pads() if p.net == "GND" and g.intersects(p.shape())}
-                                 for g in parts])
-    assert len(groups) == 1
+    assert gp.JUMPERS == []
+    assert len(gp.components(nets["GND"])) == 1
+
+
+def test_v3_vbit_passes_meet_with_the_sheet_low():
+    # Rob has no probing: the two passes in each gap must still meet when the V-bit cuts ISO_TOL shallow
+    assert gp.GAP - 2 * gp.R_EDGE < gp.W_MIN
+    assert gp.ISO_STEP < gp.W_MIN
+    assert gp.ISO_DEPTH - gp.ISO_TOL > 0.035          # still through 1oz copper
+
+
+def test_v3_sheet_low_still_isolates():
+    report, fails = gp.checks(gp.copper(), gp.gcode_all(), gp.ISO_DEPTH - gp.ISO_TOL)
+    nets = [f for f in fails if f.startswith(("milled copper", "the isolation"))]
+    assert not nets, "\n".join(report)
+
+
+def test_v3_rings_and_test_points():
+    assert min(p.ring() for p in gp.pads()) >= 0.45
+    tps = {p.ref: p.net for p in gp.pads() if p.ref.startswith("TP.")}
+    assert tps == {"TP.5V": "5V", "TP.GND": "GND", "TP.IO16": "DATA3", "TP.OUT": "DATAOUT"}
+
+
+def test_v3_font_has_no_closed_letters():
+    # a closed counter would leave a floating island of copper inside the letter
+    for ch, strokes in gp.FONT.items():
+        for st in strokes:
+            assert st[0] != st[-1], ch
+
+
+def test_flatness_check_pauses_above_the_sheet():
+    text = gp.gcode_flatness()
+    assert sum(l.strip() == "M00" for l in text.splitlines()) == 9
+    assert "M03" not in text

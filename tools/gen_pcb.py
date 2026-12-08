@@ -1,31 +1,30 @@
-"""Milled tree controller PCB (Rob, 25 Nov 2026): the protoboard circuit on single-sided 1.5mm FR4,
-cut 6-up on the PrintNC from copper clad held down with double-sided tape, with ONE 1.0mm FLAT END
-MILL (Rob: "going to have to do it all with a 1mm bit in one pass") and, since Rob has only the one
-end mill (30 Nov 2026), a 1.0mm twist drill for the small holes and a 2mm end mill for the cut-out. The job runs in the order that
-spends the 1mm end mill least on risky cuts: isolation while it's fresh, then the drill, its two bigger
-holes, and the 2mm cut-out.
+"""Milled tree controller PCB (Rob, 25 Nov 2026): the protoboard circuit on single-sided 1.5mm FR4, cut 6-up
+on the PrintNC from copper clad held down with double-sided tape.
+
+v3 (Rob, 8 Dec 2026: the v1 boards "don't solder well", the 1mm end mill is tired, 30 degree 0.2mm V-bits on
+the way): the copper is cut with the V-bit. Its groove is 0.25 wide at 0.1 deep, so nets are GAP (0.45) apart,
+two passes each, instead of one 1mm pass: 2.54-pitch pads grow to 2.0 wide (0.5 rings, v2 0.25), the GND pour
+reaches everywhere (v2's wire link W1 is gone), GND pads keep their thermal reliefs, four test points take
+spare header pins, and labels are grooved into the pour, reading from the copper side. No probing, so the
+checks re-run the G-code with the sheet ISO_TOL low and high, and cam/0b pauses over 9 points for a paper check.
 
   python -m tools.gen_pcb          (make all runs it too)
 
 writes electronics/pcb/:
   cam/0_air_frame.nc          spindle off, traces the job's footprint 5mm above the sheet (placement check)
-  cam/1_isolation_1mm.nc      end mill: one pass round every copper area, and the label
+  cam/0b_flatness_check.nc    spindle off, V-bit 0.1 above Z0 at 9 points, pausing: slide paper under it
+  cam/1_isolation_vbit.nc     V-bit: clearing passes round every net, the labels, then a spot at every hole
   cam/2_drill_1mm_twist.nc    twist drill: every 1.0 hole, plus 1.0 pilots for JD and the fixing holes
-  cam/3_bore_1mm.nc           end mill: opens the pilots out to JD 1.4 and the fixing holes 2.2
+  cam/3_bore_1mm.nc           1mm end mill: opens the pilots out to JD 1.4 and the fixing holes 2.2
   cam/4_outline_2mm.nc        2mm end mill: cuts the 6 boards out, no tabs (the tape holds them)
   cam/5_clear_component_copper_6mm.nc  double-sided clad only, last: 6mm end mill skims the component
                               side's copper off one cut-out board at a time, placed by eye
   gerber/                     the board as Gerber + Excellon, for a viewer or other CAM
   board-*.svg, panel.svg      drawings; checks.md: the design and the G-code checked against the netlist
 
-Isolation is one pass of the 1mm cutter round every signal track, every pad and every unused pad,
-0.5mm out, so nets are exactly 1.0mm apart; all the copper that's left is one GND pour. That rule
-sets the pads: 1.5mm wide where pins are 2.54 apart (oval, longer the other way), so the board is
-re-routed, not the protoboard's wiring.
-
 Kept from the 5 x 7cm protoboard: the 70 x 50 outline, the 4 fixing holes (2.0 in from each edge, the
 tree box's pb_hole_in) and the holes of the ESP32, U1 and the Mini560, so the box and its fit checks
-don't change. R1, R2, C1, C2 and JD sit wherever the 1mm rules let the tracks through.
+don't change. R1, R2, C1, C2, JD and the test points sit where the tracks fit.
 
 Frames: "component view" = the protoboard drawing (component side, antenna end left, x right, y up,
 origin at the board's bottom-left corner). The copper is milled face up, so the CNC sees it mirrored:
@@ -57,27 +56,48 @@ THICK = 1.5              # FR4 sheet (Rob, 30 Nov 2026: the clad to be used is 1
 GRID_X0 = (BOARD_W - (COLS - 1) * PITCH) / 2    # the hole grid is centred, as in tools/cad_components.grid()
 GRID_Y0 = (BOARD_H - (ROWS - 1) * PITCH) / 2
 
-# ---- the one tool and how it cuts (PrintNC, 18,000 rpm like the tread job) ----
-EM_D = 1.0                         # flat 2-flute carbide end mill: isolation, label, JD and fixing holes
-R = EM_D / 2
-CLEAR = EM_D                       # copper to copper between nets = one pass of the cutter
+# ---- v3 (Rob, 8 Dec 2026): isolation with a 30 degree V-bit, 0.2mm tip ("the 1mm is a bit tired"; v1 boards
+# soldered badly). A V-bit's groove widens with depth: VB_TIP + 2 d tan(15 deg), 0.25 at 0.1 deep. No height
+# map (Rob has no probing), so the design must hold for a sheet ISO_TOL above or below Z0: the checks re-run the
+# G-code at both. The copper is 0.035 thick, so the shallow case still cuts through.
+VB_TIP, VB_ANGLE = 0.2, 30.0
+ISO_DEPTH = 0.10
+ISO_TOL = 0.05
+
+
+def vwidth(depth: float) -> float:
+    """Width the V-bit cuts at the copper's surface when its tip is `depth` down."""
+    return VB_TIP + 2 * depth * math.tan(math.radians(VB_ANGLE / 2))
+
+
+W_ISO = vwidth(ISO_DEPTH)          # 0.254
+R_ISO = W_ISO / 2
+R_EDGE = R_ISO + 0.005             # cutter centre to the copper it keeps
+W_MIN = vwidth(ISO_DEPTH - ISO_TOL)  # 0.227: the groove when the sheet sits low
+ISO_STEP = 0.18                    # between clearing passes, under W_MIN; anything they'd still miss gets its own pass
+# copper to copper between nets: two V-bit passes, which still meet with the sheet low (GAP - 2 R_EDGE < W_MIN).
+# 0.45 is nearly half the 1mm cutter's gap, so pads grow and solder bridges less than on the protoboard's 1.54 pitch.
+GAP = 0.45
+CLEAR = GAP
 # v2 (Rob, 5 Dec 2026, first panel: "some of the fine tracks were very slim so milled poorly and copper
-# flaked off"): no copper narrower than MIN_CU anywhere. Pour narrower than that is cleared completely
-# (pocketed), not left as a finger, and tracks are drawn at least that wide with margin.
+# flaked off"): no copper narrower than MIN_CU anywhere. Pour narrower than that is cleared completely.
 MIN_CU = 1.0
-SLIVER = MIN_CU                    # pour narrower than this is cleared out, not kept
-POCKET_STEP = 0.45                 # between pocket passes (under the cutter radius, so they overlap)
-# v2: without a solder mask the GND pads, sitting in the pour, let the solder run off into it (and the
-# pour sinks the iron's heat). Each GND pad gets a thermal relief: a trench round it with up to
-# SPOKES spokes, SPOKE_W wide, joining it to the pour, so the pad has a defined edge.
+SLIVER = MIN_CU
+# v2: GND pads get a thermal relief: a GAP-wide trench round the pad with up to SPOKES spokes, SPOKE_W wide,
+# so the pad has an edge (no solder mask) and the pour doesn't sink the iron's heat.
 SPOKE_W = 1.2
 SPOKES = 2
-ISO_DEPTH = 0.20                   # through 35um copper; a flat cutter's width doesn't change with depth
-ISO_FEED, ISO_PLUNGE = 350, 60
+ISO_FEED, ISO_PLUNGE = 300, 60
+SPOT_DEPTH = 0.4                   # the V-bit spots every hole centre (0.41 across) so the twist drill starts true
+VB_TOOL = f"{VB_ANGLE:g} DEG V-BIT, {VB_TIP:g}MM TIP"
+
+# ---- the 1mm end mill now only opens out JD and the fixing holes (light helical cuts)
+EM_D = 1.0
+R = EM_D / 2
 EM_DEPTH = THICK + 0.3             # holes and cut-out: through the board, into the tape
 EM_PECK = 0.75
 EM_PLUNGE, EM_HELIX_FEED, EM_FEED = 60, 150, 300
-EM_STEPDOWN = 0.5                  # cut-out passes (4 to 1.8)
+EM_STEPDOWN = 0.5
 RPM = 18000
 
 # ---- the 1.0 holes: a 1mm twist drill (Rob, 30 Nov 2026: only one 1mm end mill, so it does the
@@ -106,10 +126,6 @@ X_DATA3, Y_DATA5 = 16.1, 7.85   # DATA3's run down past R2, DATA5's run under U1
 W_5V, W_SIG = 1.2, 1.2   # track widths (v2: were 0.8 and 0.6, too thin to survive milling)
 
 
-def cut_width() -> float:
-    return EM_D
-
-
 # ------------------------------------------------------------------ geometry in the component view
 def gxy(col: float, row: float) -> tuple[float, float]:
     """Protoboard grid (col 0 = A, row 0 = 1) -> component-view mm."""
@@ -122,8 +138,8 @@ class Pad:
     net: str
     x: float            # hole centre, component view
     y: float
-    w: float = 2.0      # copper across (x) and along (y); equal = round, else a stadium
-    h: float = 2.0
+    w: float = 2.4      # copper across (x) and along (y); equal = round, else a stadium
+    h: float = 2.4
     dy: float = 0.0     # copper centre offset from the hole (ovals reach inwards, away from the next row)
     hole: float = 1.0
 
@@ -148,7 +164,8 @@ class Pad:
         return min(sx, sy - abs(self.dy)) - self.hole / 2
 
 
-PIN_W, PIN_L, PIN_IN = 1.5, 2.3, 0.4    # 2.54-pitch pins: 1.5 wide, 2.3 long, reaching 0.4 inwards
+# v3: the V-bit's 0.5 gap lets 2.54-pitch pads grow to 2.0 wide (0.54 apart): a 0.5 ring on a 1.0 hole (v2: 0.25)
+PIN_W, PIN_L, PIN_IN = 2.0, 2.4, 0.2    # 2.54-pitch pins: 2.0 wide, 2.4 long, reaching 0.2 inwards
 
 # Where the parts the 1mm rules moved now sit (component view, mm). The ESP32, U1 and Mini560 are on
 # the protoboard grid (tools/gen_controller.py).
@@ -158,13 +175,12 @@ POS = {
     "C1.+": (49.0, 3.81), "C1.-": (49.0, 6.35),         # 100uF, 2.54 pitch, on the 5V run (6.3 can clears R1)
     "C2.5V": (41.5, 3.81), "C2.GND": (41.5, 11.43),     # 0.1uF, 7.62 pitch (bend the leads), clear of U1's body
     "JD.DATA": (58.5, 10.5), "JD.GND": (63.58, 10.5),   # 5.08 screw terminal, wire entries to the bottom edge
-    # v2 (5 Dec 2026): wire link, 6.0 pitch (a resistor-lead offcut), joining the GND pour by the Mini560 to
-    # the pour under the ESP32, across DATA3. The 5V loop, DATA3 and U1's rows fence that pour in (it holds
-    # U1.1, C1-, C2-, JD.GND and J2.14) and at 1mm rules no copper path in survives: v1 reached it only
-    # through a 0.84mm strip by U1.14 (or the ESP32's own GND pins).
-    "W1.a": (13.3, 24.2), "W1.b": (19.3, 24.2),
+    # v3 (Rob, 8 Dec 2026): test points, each a 1.0 hole for a spare header pin standing on the component
+    # side (the copper side faces the box's back plate), clear of the ESP32's and the Mini560's bodies
+    "TP.5V": (40.0, 45.0), "TP.GND": (5.0, 14.0), "TP.IO16": (16.1, 29.0), "TP.OUT": (58.5, 6.8),
 }
-JUMPERS = [("W1.a", "W1.b")]           # wire links: copper on either end is joined
+# v2 had a wire link W1 into the GND pour fenced in under the ESP32; v3's 0.45 gaps leave a copper path in
+JUMPERS: list[tuple[str, str]] = []    # wire links: copper on either end is joined
 
 
 def pads() -> list[Pad]:
@@ -190,14 +206,15 @@ def pads() -> list[Pad]:
     for ref, net, row in (("M.OUT+a", "5V", 3), ("M.OUT+b", "5V", 4), ("M.OUT-a", "GND", 7), ("M.OUT-b", "GND", 8)):
         out.append(Pad(ref, net, *gxy(2, row)))
     nets = {"R1.1": "DATA5", "R1.2": "DATAOUT", "R2.1": "DATA3", "R2.2": "GND", "C1.+": "5V", "C1.-": "GND",
-            "C2.5V": "5V", "C2.GND": "GND", "JD.DATA": "DATAOUT", "JD.GND": "GND", "W1.a": "GND", "W1.b": "GND"}
+            "C2.5V": "5V", "C2.GND": "GND", "JD.DATA": "DATAOUT", "JD.GND": "GND",
+            "TP.5V": "5V", "TP.GND": "GND", "TP.IO16": "DATA3", "TP.OUT": "DATAOUT"}
     for ref, (x, y) in POS.items():
         if ref.startswith("R2"):
             out.append(Pad(ref, nets[ref], x, y, PIN_W, PIN_L))          # pair along x: narrow in x
         elif ref.startswith("C1"):
             out.append(Pad(ref, nets[ref], x, y, PIN_L, PIN_W))          # pair along y: narrow in y
         elif ref.startswith("JD"):
-            out.append(Pad(ref, nets[ref], x, y, 2.6, 2.6, hole=1.4))
+            out.append(Pad(ref, nets[ref], x, y, 3.0, 3.0, hole=1.4))
         else:
             out.append(Pad(ref, nets[ref], x, y))
     return out
@@ -227,17 +244,69 @@ TRACKS = {
               (W_SIG, [(X_DATA3, pc("R2.1")[1]), pc("R2.1")])],
     # U1.3 (1Y) down between U1's rows and out past U1.1/U1.14 to R1
     "DATA5": [(W_SIG, [pc("U1.3"), (pc("U1.3")[0], Y_DATA5), (pc("R1.1")[0], Y_DATA5), pc("R1.1")])],
-    "DATAOUT": [(W_SIG, [pc("R1.2"), pc("JD.DATA")])],
+    "DATAOUT": [(W_SIG, [pc("R1.2"), pc("JD.DATA")]),
+                (W_SIG, [pc("JD.DATA"), pc("TP.OUT")])],
 }
 
-# Grooved into the pour, reading the right way from the copper side (CNC view), 1mm strokes, no
-# closed shapes (they'd leave floating copper): "ANT ---->" pointing at the ESP32's antenna end.
-LABEL_STROKES = [
-    [(12, 23), (14, 28), (16, 23)],                       # A (no bar)
-    [(18.5, 23), (18.5, 28), (22.5, 23), (22.5, 28)],     # N
-    [(25, 28), (29.5, 28)], [(27.25, 28), (27.25, 23)],   # T
-    [(33, 25.5), (47, 25.5)], [(44, 28), (47, 25.5), (44, 23)],   # arrow
+# ---- v3 labels: V-bit grooves in the GND pour, reading the right way from the copper side (the side you solder).
+# A stencil font on a 4 x 6 grid: no closed counters (they'd leave floating copper islands).
+FONT = {
+    "0": [[(1.5, 6), (0.8, 6), (0, 5), (0, 1), (0.8, 0), (1.5, 0)], [(2.5, 0), (3.2, 0), (4, 1), (4, 5), (3.2, 6), (2.5, 6)]],
+    "1": [[(1, 5), (2, 6), (2, 0)]],
+    "3": [[(0, 5), (1, 6), (3, 6), (4, 5), (4, 4), (3, 3), (1.5, 3)], [(3, 3), (4, 2), (4, 1), (3, 0), (1, 0), (0, 1)]],
+    "5": [[(4, 6), (0, 6), (0, 3.5), (3, 3.5), (4, 2.5), (4, 1), (3, 0), (0, 0)]],
+    "6": [[(4, 5.5), (3, 6), (1, 6), (0, 5), (0, 1), (1, 0), (3, 0), (4, 1), (4, 2.5), (3, 3.5), (1.4, 3.5)]],
+    "C": [[(4, 5), (3, 6), (1, 6), (0, 5), (0, 1), (1, 0), (3, 0), (4, 1)]],
+    "D": [[(0, 0), (0, 6)], [(1.3, 6), (2.5, 6), (4, 4.5), (4, 1.5), (2.5, 0), (1.3, 0)]],
+    "G": [[(4, 5), (3, 6), (1, 6), (0, 5), (0, 1), (1, 0), (3, 0), (4, 1), (4, 3), (2.5, 3)]],
+    "I": [[(2, 0), (2, 6)]],
+    "N": [[(0, 0), (0, 6), (4, 0), (4, 6)]],
+    "O": [[(1.5, 6), (0.8, 6), (0, 5), (0, 1), (0.8, 0), (1.5, 0)], [(2.5, 0), (3.2, 0), (4, 1), (4, 5), (3.2, 6), (2.5, 6)]],
+    "T": [[(0, 6), (4, 6)], [(2, 6), (2, 0)]],
+    "U": [[(0, 6), (0, 1), (1, 0), (3, 0), (4, 1), (4, 6)]],
+    "V": [[(0, 6), (2, 0), (4, 6)]],
+    "A": [[(0, 0), (2, 6), (4, 0)]],                       # no bar: it would close a triangle
+    "+": [[(0, 3), (4, 3)], [(2, 1), (2, 5)]],
+    "-": [[(0.5, 3), (3.5, 3)]],
+    ">": [[(-4, 3), (4, 3)], [(2, 5), (4, 3), (2, 1)]],    # an arrow, wider than a letter
+    " ": [],
+}
+TEXT_H = 2.4                       # letter height; a grid unit is TEXT_H / 6
+# (text, component-view centre[, height]): each label is laid out to read from the copper side
+LABELS = [
+    ("ANT >", (32.0, 25.5)),       # under the ESP32: its antenna end (the board also fits turned 180 degrees)
+    ("5V", (40.0, 47.9)),
+    ("GND", (5.0, 10.4)),
+    ("IO16", (24.0, 29.0)),
+    ("OUT", (54.0, 6.8), 2.0),
+    ("+", (49.0, 1.2), 2.0),          # C1 + (polarity)
+    ("V3", (6.0, 40.0)),
 ]
+
+
+def text_strokes(text: str, cx: float, cy: float, h: float = TEXT_H) -> list[list[tuple[float, float]]]:
+    """Strokes of `text` centred on (cx, cy), in the frame it's written in."""
+    u = h / 6
+    adv = 6 * u
+    width = adv * len(text) - 2 * u
+    x0 = cx - width / 2
+    out = []
+    for i, ch in enumerate(text):
+        for stroke in FONT[ch]:
+            out.append([(x0 + i * adv + x * u, cy - h / 2 + y * u) for x, y in stroke])
+    return out
+
+
+def label_paths_cnc() -> list[list[tuple[float, float]]]:
+    out = []
+    for text, (x, y), *h in LABELS:
+        out += text_strokes(text, BOARD_W - x, y, *h)
+    return out
+
+
+def label_zone():
+    """The label grooves in the component view (as cut at the nominal depth)."""
+    return mirror(unary_union([LineString(s).buffer(R_ISO, quad_segs=8) for s in label_paths_cnc()]))
 
 
 def fix_holes() -> list[tuple[float, float]]:
@@ -249,12 +318,18 @@ def track_shapes(net: str):
     return unary_union([LineString(pts).buffer(w / 2, quad_segs=16) for w, pts in TRACKS.get(net, [])])
 
 
+def close_gaps(g, d: float = GAP):
+    """Fill gaps narrower than d inside one net (two pads 2.54 apart): a V-bit can't clear them anyway."""
+    return g.buffer(d / 2, quad_segs=16).buffer(-d / 2, quad_segs=16).union(g)
+
+
 def nets_copper() -> dict:
     """Every net's pads + tracks, before the pour. Unused pads are nets of their own."""
     by_net: dict[str, list] = {}
     for p in pads():
         by_net.setdefault(p.net, []).append(p.shape())
-    return {net: unary_union(shapes + [track_shapes(net)]) for net, shapes in by_net.items()}
+    return {net: (close_gaps(unary_union(shapes + [track_shapes(net)])) if net != "GND"
+                  else unary_union(shapes)) for net, shapes in by_net.items()}
 
 
 def board_outline() -> Polygon:
@@ -266,74 +341,73 @@ def mirror(g):
     return affinity.scale(g, xfact=-1, yfact=1, origin=(BOARD_W / 2, 0))
 
 
-def label_paths_cnc() -> list[list[tuple[float, float]]]:
-    return [list(s) for s in LABEL_STROKES]
+def gnd_groups() -> list:
+    """GND pads closer than GAP (U1's tied-off pins, the Mini560's OUT- pair) are one thermal unit."""
+    return components(close_gaps(unary_union([p.shape() for p in pads() if p.net == "GND"])))
 
 
-def thermals(nets: dict, raw) -> tuple[list, list]:
-    """Thermal reliefs for the GND pads: (cutter centre lines, component view; [(pad ref, spoke count)]).
-    The cutter runs round each GND pad half a cutter out, broken where a spoke crosses, and never
-    within a cutter radius of any other pad or of signal copper."""
-    pad_list = pads()
-    signal = unary_union([g for n, g in nets.items() if n != "GND"])
-    lines, report = [], []
-    for p in pad_list:
-        if p.net != "GND":
-            continue
-        shape = p.shape()
-        others = unary_union([q.shape() for q in pad_list if q is not p])
-        avoid = unary_union([others.buffer(R + 0.02, quad_segs=16), signal.buffer(R + 0.02, quad_segs=16)])
-        cx, cy = p.x, p.y + p.dy
-        reach = max(p.w, p.h) / 2 + EM_D + 0.8
+def thermals(nets: dict, raw) -> tuple[list, list, list]:
+    """Thermal reliefs: ([trench polygons, component view], [(pads, spoke count)], [spokes]). Each GND pad group gets a
+    GAP-wide trench, broken by up to SPOKES spokes SPOKE_W wide that run through pour all the way."""
+    gnd_pads = [p for p in pads() if p.net == "GND"]
+    trenches, report, spokes = [], [], []
+    groups = gnd_groups()
+    for grp in groups:
+        members = [p for p in gnd_pads if grp.intersects(p.shape())]
         good = []
-        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            spoke = LineString([(cx, cy), (cx + dx * reach, cy + dy * reach)]).buffer(SPOKE_W / 2, cap_style=2)
-            outside = spoke.difference(shape)
-            # copper all the way along it (pour or merged pads), and not crossing another net's keep-out
-            if outside.area > 0 and raw.intersection(outside).area > 0.98 * outside.area:
-                good.append(((dx, dy), spoke))
-        # prefer an opposite pair along the pad's long axis, then any pair, then one
-        long_y = p.h >= p.w
+        for p in members:
+            cx, cy = p.x, p.y + p.dy
+            reach = max(p.w, p.h) / 2 + GAP + 0.8
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                spoke = LineString([(cx, cy), (cx + dx * reach, cy + dy * reach)]).buffer(SPOKE_W / 2, cap_style=2)
+                outside = spoke.difference(grp)
+                if outside.area > 0 and raw.intersection(outside).area > 0.98 * outside.area:
+                    good.append(((dx, dy), spoke, p))
+        long_y = all(p.h >= p.w for p in members)
         good.sort(key=lambda t: (t[0][1] == 0) if long_y else (t[0][0] == 0))
         pick = good[:1]
-        for d, sp in good[1:]:
-            if len(pick) < SPOKES and (d[0] == -pick[0][0][0] and d[1] == -pick[0][0][1]):
-                pick.append((d, sp))
-        for d, sp in good[1:]:
-            if len(pick) < SPOKES and (d, sp) not in pick:
-                pick.append((d, sp))
-        report.append((p.ref, len(pick)))
+        for t in good[1:]:
+            if len(pick) < SPOKES and t[2] is pick[0][2] and t[0] == (-pick[0][0][0], -pick[0][0][1]):
+                pick.append(t)
+        for t in good[1:]:
+            if len(pick) < SPOKES and t not in pick and all(t[2] is not q[2] or t[0] != q[0] for q in pick):
+                pick.append(t)
+        report.append((" ".join(p.ref.split()[0] for p in members), len(pick)))
         if not pick:
             continue                      # no room for a spoke: left joined to the pour
-        ring = shape.buffer(R, quad_segs=16).exterior
-        cut = ring.difference(unary_union([avoid] + [sp.buffer(R, quad_segs=16) for _, sp in pick]))
-        for part in ([cut] if cut.geom_type == "LineString" else getattr(cut, "geoms", [])):
-            if part.length > 0.05:
-                lines.append(list(part.coords))
-    return lines, report
+        trench = grp.buffer(GAP, quad_segs=16).difference(grp).difference(unary_union([t[1] for t in pick]))
+        trenches.append(trench)
+        spokes += [t[1].difference(grp) for t in pick]
+    return trenches, report, spokes
 
 
 def raw_pour(nets: dict):
-    """Everything that isn't signal copper or within CLEAR of it, less the label: the pour before any
-    thermal reliefs or clearing."""
-    keepout = unary_union([g.buffer(CLEAR, quad_segs=16) for n, g in nets.items() if n != "GND"])
-    raw = board_outline().difference(keepout)
-    return raw.difference(mirror(unary_union([LineString(s).buffer(R, quad_segs=8) for s in label_paths_cnc()])))
+    """Everything that isn't signal copper or within GAP of it, less the labels: the pour before thermal
+    reliefs or clearing."""
+    keepout = unary_union([g.buffer(GAP, quad_segs=16) for n, g in nets.items() if n != "GND"])
+    return board_outline().difference(keepout).difference(label_zone())
+
+
+def remove_slivers(raw, protect):
+    """(raw less its pieces narrower than SLIVER, the pieces removed). `protect` is never removed."""
+    opened = raw.buffer(-SLIVER / 2, quad_segs=16).buffer(SLIVER / 2, quad_segs=16).intersection(raw)
+    slivers = [g for g in components(raw.difference(opened).difference(protect)) if g.area > 0.02]
+    return (raw.difference(unary_union(slivers)) if slivers else raw), slivers
 
 
 def design() -> tuple[dict, list, list]:
-    """(final copper per net in the component view, pour pieces narrower than MIN_CU that get cleared
-    out, the GND pads' thermal-relief cutter lines)."""
+    """(final copper per net in the component view, pour pieces narrower than MIN_CU that get cleared out,
+    the thermal-relief trenches)."""
     nets = nets_copper()
-    raw = raw_pour(nets)
-    therm, _ = thermals(nets, raw)
+    gnd_pads_u = unary_union([p.shape() for p in pads() if p.net == "GND"])
+    # thin pour goes first (the bits between label strokes stay), so spokes only lead into pour that's kept;
+    # the GND pads themselves aren't pour
+    raw, slivers = remove_slivers(raw_pour(nets), unary_union([label_zone().buffer(1.0), gnd_pads_u]))
+    therm, _, spokes = thermals(nets, raw)
     if therm:
-        raw = raw.difference(unary_union([LineString(t).buffer(R, quad_segs=16) for t in therm]))
-    opened = raw.buffer(-SLIVER / 2, quad_segs=16).buffer(SLIVER / 2, quad_segs=16).intersection(raw)
-    # thin bits of pour are cleared out, kept a cutter's radius off the GND pads
-    protect = unary_union([p.shape() for p in pads() if p.net == "GND"]).buffer(R + 0.02, quad_segs=16)
-    slivers = [g for g in components(raw.difference(opened).difference(protect)) if g.area > 0.02]
-    pour = raw.difference(unary_union(slivers)) if slivers else raw
+        raw = raw.difference(unary_union(therm))
+    pour, more = remove_slivers(raw, unary_union([label_zone().buffer(1.0), gnd_pads_u] + spokes))
+    slivers += more
     gnd = unary_union([pour, nets["GND"]])
     gnd_pads = [p.shape() for p in pads() if p.net == "GND"]
     nets["GND"] = unary_union([g for g in components(gnd) if any(g.intersects(s) for s in gnd_pads)])
@@ -353,34 +427,28 @@ def ring_coords(g) -> list[list[tuple[float, float]]]:
     return out
 
 
-def pocket_loops(region, keep) -> list[list[tuple[float, float]]]:
-    """Cutter centre loops that clear `region` without touching `keep` (both component view): rings
-    POCKET_STEP apart, from the outside in."""
-    allowed = board_outline().buffer(3).difference(keep.buffer(R + 0.02, quad_segs=16))
-    t = allowed.intersection(region.buffer(R - 0.02, quad_segs=16))
-    loops = []
-    while not t.is_empty and t.area > 1e-4:
-        loops += ring_coords(t)
-        t = t.buffer(-POCKET_STEP, quad_segs=16)
-    return loops
-
-
 def isolation_loops() -> list[list[tuple[float, float]]]:
-    """One pass 0.5 out round every piece of signal copper (each net, each unused pad), the GND pads'
-    thermal reliefs, and pocket passes clearing any pour too thin to keep; CNC view of one board."""
-    nets, slivers, therm = design()
-    loops = []
-    for net, g in nets_copper().items():
-        if net == "GND":
-            continue
-        for piece in components(g):
-            loops += ring_coords(mirror(piece.buffer(R, quad_segs=16)).simplify(0.003))
-    loops += [list(mirror(LineString(t)).simplify(0.003).coords) for t in therm]
-    if slivers:
-        keep = unary_union(list(nets.values()))
-        for l in pocket_loops(unary_union(slivers), keep):
-            loops.append(list(mirror(LineString(l)).simplify(0.003).coords))
-    return loops
+    """V-bit clearing passes, CNC view of one board: everything that isn't copper is cleared by rings
+    ISO_STEP apart, the first R_EDGE off the copper. That covers the gaps between nets, the thermal
+    trenches, slivers and any island of pour that reaches no GND pad. The labels are cut as strokes."""
+    keep = unary_union(list(copper().values())).union(label_zone())
+    t0 = board_outline().difference(keep.buffer(R_EDGE, quad_segs=16))
+    loops, t = [], t0
+    while not t.is_empty and t.area > 1e-4:
+        loops += [l for l in ring_coords(t) if LineString(l).length > 0.05]
+        t = t.buffer(-ISO_STEP, quad_segs=16)
+    # a narrow groove (sheet low) can leave a hair of copper where rings are further apart than W_MIN, e.g. in the
+    # core of a wide pocket: give each such bit a pass of its own
+    need = t0.buffer(R_EDGE - W_MIN / 2 + 0.003, quad_segs=16)
+    for _ in range(3):
+        cover = unary_union([LineString(l).buffer(W_MIN / 2 - 0.003, quad_segs=8) for l in loops])
+        missed = [g for g in components(need.difference(cover)) if g.area > 2e-4]
+        if not missed:
+            break
+        for g in missed:
+            core = g.intersection(t0)
+            loops += [l for l in ring_coords(core) if LineString(l).length > 0.02] if not core.is_empty else []
+    return [list(mirror(LineString(l)).simplify(0.003).coords) for l in loops]
 
 
 def drill_list() -> list[tuple[float, float, float]]:
@@ -409,7 +477,7 @@ def f(v: float) -> str:
     return "0" if s in ("-0", "") else s
 
 
-TOOL = f"{EM_D:g}MM FLAT 2-FLUTE CARBIDE END MILL"
+TOOL = f"{EM_D:g}MM FLAT 2-FLUTE CARBIDE END MILL"   # file 3 only since v3
 DRILL = f"{DR_D:g}MM TWIST DRILL"
 CUT_TOOL = f"{CUT_D:g}MM FLAT 2-FLUTE CARBIDE END MILL"
 
@@ -492,8 +560,14 @@ def cut_paths(g: G, paths, depth: float, feed: float, plunge: float) -> None:
 def isolation_moves(g: G) -> None:
     loops, label = isolation_loops(), label_paths_cnc()
     for name, ox, oy in panel_offsets():
-        g.lines.append(f"(BOARD {name}: ISOLATION + LABEL, Z-{f(ISO_DEPTH)})")
+        g.lines.append(f"(BOARD {name}: ISOLATION + LABELS, Z-{f(ISO_DEPTH)})")
         cut_paths(g, [[(x + ox, y + oy) for x, y in l] for l in loops + label], ISO_DEPTH, ISO_FEED, ISO_PLUNGE)
+    for name, ox, oy in panel_offsets():
+        g.lines.append(f"(BOARD {name}: SPOT EVERY HOLE CENTRE, Z-{f(SPOT_DEPTH)})")
+        for x, y, _ in board_holes(ox, oy, g, lambda d: True):
+            g.rapid_to(x, y, hop=Z_HOP)
+            g.plunge(-SPOT_DEPTH, ISO_PLUNGE)
+            g.lift(Z_HOP)
     g.lift()
 
 
@@ -581,7 +655,8 @@ def outline_moves(g: G) -> None:
         g.lift()
 
 
-NOTE_ISO = f"ISOLATION: ONE PASS ROUND EVERY COPPER AREA, Z-{f(ISO_DEPTH)}, F{ISO_FEED}"
+NOTE_ISO = (f"ISOLATION: V-BIT PASSES {f(ISO_STEP)} APART CLEARING {f(GAP)} ROUND EVERY NET, Z-{f(ISO_DEPTH)}, F{ISO_FEED}; "
+            f"THEN A {f(SPOT_DEPTH)} SPOT AT EVERY HOLE CENTRE")
 NOTE_DRILL = (f"EVERY HOLE DRILLED 1.0 TO Z-{f(DR_DEPTH)} IN PECKS OF {f(DR_PECK)}, F{DR_FEED}: "
               f"THE 1.0 HOLES, AND PILOTS FOR JD 1.4 AND THE FIXING HOLES {f(FIX_HOLE_D)}")
 NOTE_BORE = f"JD 1.4 AND FIXING {f(FIX_HOLE_D)} OPENED OUT FROM THE DRILLED PILOTS, HELICAL TO Z-{f(EM_DEPTH)}"
@@ -590,7 +665,8 @@ TOUCH = "TOUCH OFF Z ON THE COPPER WITH THIS TOOL IN; X0 Y0 STAYS"
 
 
 def gcode_isolation() -> str:
-    g = G("STAIR TREE CONTROLLER PCB - 1 ISOLATION + LABEL, 6 BOARDS", [NOTE_ISO, "TOUCH OFF Z ON THE COPPER"])
+    g = G("STAIR TREE CONTROLLER PCB - 1 ISOLATION, LABELS + HOLE SPOTS, 6 BOARDS", [
+        NOTE_ISO, "TOUCH OFF Z ON THE COPPER AT THE PANEL CENTRE; RUN 0B_FLATNESS_CHECK FIRST"], tool=VB_TOOL)
     isolation_moves(g)
     return g.end()
 
@@ -613,7 +689,7 @@ def gcode_outline() -> str:
     return g.end()
 
 
-JOB = ("cam/1_isolation_1mm.nc", "cam/2_drill_1mm_twist.nc", "cam/3_bore_1mm.nc", "cam/4_outline_2mm.nc")
+JOB = ("cam/1_isolation_vbit.nc", "cam/2_drill_1mm_twist.nc", "cam/3_bore_1mm.nc", "cam/4_outline_2mm.nc")
 
 
 def gcode_job() -> dict[str, str]:
@@ -682,6 +758,33 @@ def gcode_frame() -> str:
     g.z = 5
     for x, y in ((w + m, -m), (w + m, h + m), (-m, h + m), (-m, -m)):
         g.line_to(x, y, 2000)
+    return g.end()
+
+
+# v3: no height map, so check the taped sheet is flat before the V-bit runs. Spindle off, V-bit in, Z0 touched
+# off at the panel centre: at each point the tip stops PAPER_Z above Z0 and the program pauses. A sheet of
+# printer paper (about 0.1) should slide under with a light drag; loose = sheet low there, won't go = high.
+PAPER_Z = 0.1
+
+
+def flatness_points() -> list[tuple[float, float]]:
+    w, h = panel_size()
+    return [(x, y) for y in (3.0, h / 2, h - 3.0) for x in (3.0, w / 2, w - 3.0)]
+
+
+def gcode_flatness() -> str:
+    g = G("STAIR TREE CONTROLLER PCB - 0B FLATNESS CHECK (SPINDLE OFF)", [
+        "V-BIT IN, Z0 TOUCHED OFF ON THE COPPER AT THE PANEL CENTRE",
+        f"AT EACH OF 9 POINTS THE TIP STOPS {f(PAPER_Z)} ABOVE Z0 AND PAUSES [M00]: SLIDE PRINTER PAPER UNDER IT",
+        "LIGHT DRAG EVERYWHERE = FLAT ENOUGH. LOOSE = LOW THERE, WON'T GO IN = HIGH: RE-TAPE OR ROLL IT, THEN RE-RUN",
+        "CYCLE START TO MOVE ON"], spindle=False, tool=VB_TOOL)
+    for x, y in flatness_points():
+        g.rapid_to(x, y, hop=Z_SAFE)
+        g.lines.append(f"G00 Z{f(PAPER_Z + 1)}")
+        g.lines.append(f"G01 Z{f(PAPER_Z)} F100")
+        g.z = PAPER_Z
+        g.lines.append("M00")
+        g.lift()
     return g.end()
 
 
@@ -778,7 +881,7 @@ def join_by_jumpers(groups: list[set]) -> list[set]:
     return groups
 
 
-def checks(cu: dict, job: str, width: float = EM_D, iso_job: str | None = None) -> tuple[list[str], list[str]]:
+def checks(cu: dict, job: str, iso_depth: float = ISO_DEPTH, iso_job: str | None = None) -> tuple[list[str], list[str]]:
     """Design rules on the drawn copper, then the copper the G-code actually leaves on board A."""
     out, fails = [], []
 
@@ -802,7 +905,10 @@ def checks(cu: dict, job: str, width: float = EM_D, iso_job: str | None = None) 
     inside = all(board_outline().buffer(-0.5).contains(g) for n, g in raw.items() if n != "GND")
     check(inside, "signal copper at least 0.5mm in from the board edge")
     ring = min(p.ring() for p in pad_list)
-    check(ring >= 0.24, f"smallest annular ring {ring:.2f}mm")
+    check(ring >= 0.45, f"smallest annular ring {ring:.2f}mm (v2: 0.25)")
+    lab = label_zone()
+    lab_gap = lab.distance(sig) if not lab.is_empty else 99
+    check(lab_gap >= GAP - 0.005, f"labels sit in the GND pour, {lab_gap:.2f}mm from signal copper (min {GAP})")
     gnd_parts = components(cu["GND"])
     gnd_groups = join_by_jumpers([{p.ref.split()[0] for p in pad_list if p.net == "GND" and g.intersects(p.shape())}
                                   for g in gnd_parts])
@@ -813,12 +919,13 @@ def checks(cu: dict, job: str, width: float = EM_D, iso_job: str | None = None) 
     ox, oy = panel_offsets()[0][1:]
     board_a = box(ox, oy, ox + BOARD_W, oy + BOARD_H)
     # the isolation part of the job (the helical bores pass through the same depths on their way down)
+    # the V-bit's cut at the copper surface: a sheet that sits iso_depth - ISO_DEPTH higher than Z0
     iso_part = iso_job if iso_job is not None else job.split("(BOARD A: HOLES")[0]
-    iso = simulate(iso_part, width, zmin=-ISO_DEPTH - 0.01)
-    # moves deeper: holes (the 1mm tools) and the cut-out (the 2mm end mill, scaled with `width`)
+    iso = simulate(iso_part, vwidth(iso_depth), zmin=-ISO_DEPTH - 0.01)
+    # moves deeper: the hole spots (inside every hole), holes (the 1mm tools) and the cut-out (2mm end mill)
     before_cut, cut_part = job.split("(BOARD A: CUT OUT)", 1) if "(BOARD A: CUT OUT)" in job else (job, "")
-    holes = unary_union([simulate(before_cut, width, zmax=-ISO_DEPTH - 0.01),
-                         simulate("(BOARD A: CUT OUT)" + cut_part, width * CUT_D / EM_D, zmax=-ISO_DEPTH - 0.01)])
+    holes = unary_union([simulate(before_cut, DR_D, zmax=-ISO_DEPTH - 0.01),
+                         simulate("(BOARD A: CUT OUT)" + cut_part, CUT_D, zmax=-ISO_DEPTH - 0.01)])
     left = mirror(board_a.difference(iso).difference(holes))
     pieces = components(left)
     piece_nets: dict[int, set] = {}
@@ -844,18 +951,20 @@ def checks(cu: dict, job: str, width: float = EM_D, iso_job: str | None = None) 
                       f"({sum(p.net == net for p in pad_list)} pads)")
     floating = [round(g.area, 2) for i, g in enumerate(pieces) if i not in piece_nets and g.area > 0.05]
     check(not floating, f"milled copper: {len(floating)} floating scraps over 0.05mm2 {floating if floating else ''}")
-    if abs(width - EM_D) < 1e-9:
+    if abs(iso_depth - ISO_DEPTH) < 1e-9:
         undrilled = mirror(board_a.difference(iso))
         op = undrilled.buffer(-(MIN_CU - 0.02) / 2, quad_segs=16).buffer((MIN_CU - 0.02) / 2, quad_segs=16)
-        thin = [g for g in components(undrilled.difference(op)) if g.area > 0.05]
+        # between label strokes the pour is thin by design (it stays joined to GND)
+        thin = [g for g in components(undrilled.difference(op).difference(lab.buffer(1.0))) if g.area > 0.05]
         where = ", ".join(f"{g.area:.2f}mm2 at ({g.representative_point().x:.1f}, {g.representative_point().y:.1f})"
                           for g in sorted(thin, key=lambda g: -g.area)[:6])
         check(not thin, f"milled copper: nothing narrower than {MIN_CU:g}mm ({len(thin)} thin bits over 0.05mm2"
                         + (f": {where}" if thin else "") + "; component view, before drilling)")
-        _, therm_rep = thermals(raw, raw_pour(raw))
+        _, therm_rep, _ = thermals(raw, remove_slivers(raw_pour(raw), unary_union(
+            [label_zone().buffer(1.0)] + [p.shape() for p in pad_list if p.net == "GND"]))[0])
         few = [f"{r} {n}" for r, n in therm_rep if n < 1]
         check(not few, f"every GND pad has a thermal relief with at least one {SPOKE_W:g}mm spoke "
-                       f"({len(therm_rep)} pads, {sum(n for _, n in therm_rep)} spokes)" + (f": none on {few}" if few else ""))
+                       f"({len(therm_rep)} pad groups, {sum(n for _, n in therm_rep)} spokes)" + (f": none on {few}" if few else ""))
     nicked = mirror(iso).intersection(unary_union([g.buffer(-0.02) for n, g in raw.items()])).area
     check(nicked < 0.01, f"the isolation pass never cuts drawn pads or tracks ({nicked:.4f}mm2 overlap)")
     keep_ring = min(left.intersection(p.shape()).area / (p.shape().area - math.pi * (p.hole / 2) ** 2) for p in pad_list)
@@ -901,7 +1010,7 @@ def board_svg(cu: dict, component_side: bool, loops=None) -> str:
         title = "Component side: parts go in here (copper faint, seen through the board)"
         tf = lambda g: g  # noqa: E731
     else:
-        title = "Copper side, as milled (mirror image); blue = the 1mm cutter's centre line"
+        title = "Copper side, as milled (mirror image); blue = the V-bit's centre lines"
         tf = mirror
     parts.append(svg_path(board_outline(), fill="#2f5d3a" if not component_side else "#d9c99a", stroke="#222", stroke_width=0.2))
     for net, g in cu.items():
@@ -943,7 +1052,9 @@ def board_svg(cu: dict, component_side: bool, loops=None) -> str:
         rect(pad("C2.5V").xy, pad("C2.GND").xy, "C2 0.1µF", pad_=1.2, where="below")
         rect(pad("JD.DATA").xy, pad("JD.GND").xy, "JD: DATA | GND", pad_=1.6)
         rect(pad("M.OUT+a").xy, pad("M.OUT-b").xy, "", pad_=1.3)
-        rect(pad("W1.a").xy, pad("W1.b").xy, "W1 wire link", pad_=1.2, where="above")
+        for ref, label in (("TP.5V", "TP 5V"), ("TP.GND", "TP GND"), ("TP.IO16", "TP IO16"), ("TP.OUT", "TP OUT")):
+            q = pad(ref)
+            parts.append(f'<text x="{q.x:.2f}" y="{-q.y - 1.9:.2f}" font-size="1.5" text-anchor="middle" fill="#a33">{label}</text>')
         x, y = pad("M.OUT+b").x, (pad("M.OUT+b").y + pad("M.OUT-a").y) / 2
         parts.append(f'<text x="{x - 2.2:.2f}" y="{-y:.2f}" font-size="1.6" fill="#a33" text-anchor="middle" '
                      f'transform="rotate(-90 {x - 2.2:.2f} {-y:.2f})">Mini560 OUT − | +</text>')
@@ -1034,17 +1145,20 @@ def stats(text: str) -> tuple[float, float]:
 
 def write() -> tuple[list[str], list[str]]:
     cu = copper()
-    files = {"cam/5_clear_component_copper_6mm.nc": gcode_face(), "cam/0_air_frame.nc": gcode_frame(), **gcode_job()}
+    files = {"cam/5_clear_component_copper_6mm.nc": gcode_face(), "cam/0_air_frame.nc": gcode_frame(),
+             "cam/0b_flatness_check.nc": gcode_flatness(), **gcode_job()}
     job = "".join(files[n] for n in JOB)
     report, fails = checks(cu, job)
     robust = [face_check(files["cam/5_clear_component_copper_6mm.nc"])]
     if robust[0].startswith("- **FAIL**"):
         fails.append(robust[0])
-    for wd in (0.95, 1.05):
-        _, f2 = checks(cu, job, wd)
-        f2 = [x for x in f2 if x.startswith(("milled copper", "U1.", "J", "R", "C", "M.", "GND pour"))]   # nets only
-        robust.append(f"- {'PASS' if not f2 else '**FAIL**'}: the same G-code with a {wd}mm cutter: "
-                      + ("same nets, no shorts, no breaks" if not f2 else "; ".join(f2)))
+    for dz in (-ISO_TOL, ISO_TOL):
+        d = ISO_DEPTH + dz
+        _, f2 = checks(cu, job, d)
+        f2 = [x for x in f2 if x.startswith(("milled copper", "the isolation", "U1.", "J", "R", "C", "M.", "TP.", "GND pour"))]
+        robust.append(f"- {'PASS' if not f2 else '**FAIL**'}: the sheet {f(abs(dz))}mm {'low' if dz < 0 else 'high'} "
+                      f"(V-bit {f(d)} deep, cuts {vwidth(d):.3f} wide): " + ("same nets, no shorts, no breaks, pads intact"
+                                                                          if not f2 else "; ".join(f2)))
         fails += f2
     files["gerber/tree-controller-B_Cu.gbr"] = gerber(unary_union(list(cu.values())), "bottom copper, seen from the top")
     files["gerber/tree-controller-Edge_Cuts.gbr"] = gerber_outline()
@@ -1065,8 +1179,9 @@ def write() -> tuple[list[str], list[str]]:
         "# Tree controller PCB: checks", "",
         "Generated by tools/gen_pcb.py; don't edit. The first block checks the drawn copper; the rest re-reads "
         "cam/1 to 4 in order, works out the copper and holes they actually leave on board A, and compares that "
-        "with the netlist.", "", f"One {EM_D:g}mm flat end mill (isolation one pass, {ISO_DEPTH}mm deep; JD and fixing "
-        f"holes), a {DR_D:g}mm twist drill (the 1.0 holes and the pilots) and a {CUT_D:g}mm end mill (the cut-out).", ""]
+        "with the netlist.", "", f"A {VB_ANGLE:g} degree V-bit with a {VB_TIP:g}mm tip ({ISO_DEPTH}mm deep, {W_ISO:.3f}mm wide: "
+        f"isolation, labels, hole spots), a {DR_D:g}mm twist drill (the 1.0 holes and the pilots), a {EM_D:g}mm end mill "
+        f"(JD and the fixing holes) and a {CUT_D:g}mm end mill (the cut-out).", ""]
         + report + robust + ["", f"Panel {pw:g} x {ph:g}mm ({PANEL_COLS} x {PANEL_ROWS} boards, {PANEL_GAP:g}mm apart); "
                              f"the cut-out reaches {CUT_D:g}mm past it all round.", "",
                              "| File | Cutting | Time (feeds only, rough) |", "|---|---|---|"] + times + [""])
