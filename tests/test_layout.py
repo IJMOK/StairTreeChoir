@@ -24,7 +24,7 @@ def test_node_count(layout):
 def test_groups_match_brief(layout):
     assert layout["groups"] == {
         "outline": [1, 59], "mouth_wide": [60, 68], "mouth_small": [69, 73],
-        "lip": [74, 80], "eye_right": [81, 86], "eye_left": [87, 92],
+        "lip": [74, 80], "eye_left": [81, 86], "eye_right": [87, 92],
     }
     assert list(layout["groups"]) == list(GROUP_ORDER)
 
@@ -42,10 +42,26 @@ def test_edge_clearance(layout):
         assert d >= 16.0, n
 
 
-def test_outline_starts_base_left(layout):
+def test_outline_starts_base_right(layout):
+    """Wired from the back, so node 1 is at the base-right as you face the tree (Rob, 9 Dec 2026)."""
     first = layout["nodes"][0]
     w, h = layout["blank"]["width"], layout["blank"]["height"]
-    assert first["x"] < w * 0.2 and first["y"] > h * 0.9
+    assert first["x"] > w * 0.8 and first["y"] > h * 0.9
+
+
+def test_eyes_as_wired(layout):
+    """Tree 10's marker test, 9 Dec 2026: 81 top of the viewer's left eye, 82 its upper-left, 85 lower-right."""
+    nd = {n["n"]: n for n in layout["nodes"]}
+    w = layout["blank"]["width"]
+    assert nd[81]["x"] < w / 2 and nd[87]["x"] > w / 2
+    assert nd[82]["x"] < nd[81]["x"] and nd[82]["y"] < nd[85]["y"] and nd[85]["x"] > nd[81]["x"]
+
+
+def test_wired_order_keeps_every_hole(layout):
+    """Renumbering for the wiring never moves a hole: every node has a mirror partner."""
+    pts = [(n["x"], n["y"]) for n in layout["nodes"]]
+    cx = layout["blank"]["width"] / 2
+    assert all(min(math.dist((2 * cx - x, y), q) for q in pts) < 0.5 for x, y in pts)
 
 
 def test_clear_of_existing_holes(layout):

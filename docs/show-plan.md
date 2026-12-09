@@ -698,3 +698,4 @@ Short pieces played in order and repeated; a graceful stop lets the piece playin
 | Goodnight | Goodnight | 0:13 |
 | Goodnight Christmas Eve | Skit goodnight-christmas-eve | 0:42 |
 | Goodnight Season | Skit goodnight-season | 0:18 |
+| Sync Test | Sync Test | 1:11 |

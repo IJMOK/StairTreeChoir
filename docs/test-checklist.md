@@ -47,10 +47,10 @@ First light (WLED solid colours):
 - [ ] WLED brightness limiter rechecked for 12V pixels: setting ____
 
 Order (xLights test chase to this tree's IP, DDP, 276 channels):
-- [ ] The chase starts at node 1, base-left
-- [ ] It runs along the base, up the right edge, over the apex and down the left edge (nodes 1 to 59)
+- [ ] The chase starts at node 1, base-right as you face the front
+- [ ] It runs along the base to the left, up the left edge, over the apex and down the right edge (nodes 1 to 59)
 - [ ] Mouth: wide arc 60 to 68, small arc 69 to 73, lip 74 to 80
-- [ ] Eyes: 81 to 86 on the viewer's right, 87 to 92 on the viewer's left
+- [ ] Eyes: 81 to 86 on the viewer's left, 87 to 92 on the viewer's right; 82 is the upper-left pixel of the left eye (quick check: light only 1, 81, 82 and 85, as on tree 10, 9 Dec 2026)
 - [ ] Node order matches the xLights model (face rest: lip only; AI: lip plus wide arc; O: small plus wide arcs)
 
 Power:
@@ -139,6 +139,7 @@ Audio and player:
 - [ ] Every tree uses all four mouth shapes and rests on the lip in instrumentals
 - [ ] Eyes blink
 - [ ] Only the trees arranged to sing move their mouths
+- [ ] Sync offset: play the **Sync Test** playlist (FPP Status page; not scheduled) and watch from where the audience stands. Part 1 (green outlines): which tree's mouth looks in time with the clicks? Slot 1 is the right-most tree, slots 1-6 open 0, 50, 100, 150, 200, 250 ms early. Part 2 (blue): the same, reversed (slot 1 is 250 ms early). Part 1 slot ____ (= ____ ms), part 2 slot ____ (= ____ ms). Put the agreed lead in `data/sync.json` (`mouth_lead_ms`), then rewrite the timing tracks (`xl_timing add ... --replace`, xLights closed) and re-render ([tools/sync_test.py](../tools/sync_test.py))
 - [ ] The Waiting loop plays and its one-minute pieces follow each other without a flicker ([show-night.md](show-night.md) "The silent loops")
 - [ ] Schedule starts the show: set ____ (16:00 is proposed), started ____
 - [ ] After the Goodnight the Night loop starts by itself, dim, with no dark gap

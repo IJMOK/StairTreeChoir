@@ -87,7 +87,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from tools import loops
+from tools import loops, sync_test
 from tools.gen_site_wiring import PIXEL_W, TREE_LIMIT_A, ip, load_sites, network, site_of
 from tools.tree_layout import ROOT
 
@@ -259,7 +259,7 @@ def skit_sequence(name: str) -> str:
 
 
 def known_sequences() -> set[str]:
-    return set(SONGS) | {skit_sequence(n) for n in skit_names()} | {GOODNIGHT} | loops.all_sequences()
+    return set(SONGS) | {skit_sequence(n) for n in skit_names()} | {GOODNIGHT, sync_test.NAME} | loops.all_sequences()
 
 
 # ---------------------------------------------------------------------------- tree configs ----
@@ -415,6 +415,9 @@ def playlists() -> dict[str, dict]:
             out[n] = _set_playlist(n, f"Set {letter}, about 15 minutes; closes with {thanks}.", pieces)
     out[GOODNIGHT] = _playlist(GOODNIGHT, "Goodnight skit; the lights go out.",
                                [_entry(GOODNIGHT, media_for(GOODNIGHT, GOODNIGHT_MEDIA))])
+    # Not scheduled: played by hand to measure how early the mouths should move (tools/sync_test.py)
+    out[sync_test.NAME] = _playlist(sync_test.NAME, "Sync test: clicks, each tree's mouth a different number of "
+                                    "frames early. Not scheduled.", [_entry(sync_test.NAME, sync_test.MEDIA)])
     # New Year's Eve and New Year's Day (docs/specials.md)
     out[WAITING_ASLEEP] = loop_playlist(WAITING_ASLEEP, "Waiting loop with Bramble asleep, until the countdown.")
     for n, skit in (("Announce NYE", "announce-nye"), ("Announce New Year", "announce-newyear")):

@@ -12,7 +12,8 @@ C++ ((int)(start * 1000.0F)) and are rounded to the frame the same way.
 
 `verify` rebuilds an existing track from its JSON and compares it effect by effect with
 what xLights saved, so the port is checked against the real thing (Rockin', Dominick).
-`add` writes the track into a sequence file (closed in xLights), like the import.
+`add` writes the track into a sequence file (closed in xLights), like the import, but by default
+with the held-note rule for words of 0.5 s or more (sung_breakdown; --classic for xLights' own).
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
-from tools.arrange_song import SHOW_FOLDER
+from tools.arrange_song import SHOW_FOLDER, mouth_lead_ms
 
 INSTALL_DICTS = Path(r"C:\Program Files\xLights\dictionaries")
 FRAME_MS = 50
@@ -133,10 +134,62 @@ def breakdown_word(start: int, end: int, text: str, words: dict, mapping: dict,
     return out
 
 
-def track_layers(data: dict, words: dict, mapping: dict, frame_ms: int = FRAME_MS):
-    """(phrases, words, phonemes): lists of (label, start ms, end ms)."""
+VOWEL_SHAPES = {"AI", "E", "O", "U"}
+SUNG_MIN_MS = 500            # shorter words keep xLights' own breakdown
+SUNG_CONS_MS = {"etc": 50, "MBP": 50, "": 50}   # as xLights gives them; FV, L, WQ get SUNG_SHAPE_MS
+SUNG_SHAPE_MS = 100          # F/V, L, W: two frames, enough to see, but no longer
+SUNG_VOWEL_MS = 150          # an unstressed vowel in a sung word; the stressed one holds the rest
+
+
+def sung_breakdown(start: int, end: int, text: str, words: dict, mapping: dict,
+                   frame_ms: int = FRAME_MS) -> list[tuple[str, int, int]]:
+    """Mouth shapes for a SUNG word (Rob, 9 Dec 2026: the held-note rule).
+
+    xLights gives P/B/M and "etc" 50 ms each and splits the rest evenly between every other shape,
+    so on a 2 s "finest" the mouth sits on F/V as long as on the vowel. Singers pass through
+    consonants and hold the vowel: here etc and MBP keep xLights' 50 ms, FV, L and WQ get
+    SUNG_SHAPE_MS, other vowels SUNG_VOWEL_MS, and the stressed vowel (stress 1 in the dictionary;
+    else the last vowel) holds everything left. Words under SUNG_MIN_MS, words without a vowel and
+    words too short for the budget keep breakdown_word, so speech-length words match xLights."""
+    if end - start < SUNG_MIN_MS:
+        return breakdown_word(start, end, text, words, mapping, frame_ms)
+    word = "".join(" " if c == "\t" else c for c in text if c not in STRIP)
+    pron = words.get(ascii_upper(word))
+    if not pron or len(pron) <= 1:
+        return []
+    items: list[tuple[str, bool]] = []          # (shape, primary stress)
+    for p in pron[1:]:
+        m = mapping.get(p, "")
+        if m == "etc" and items and items[-1][0] == "etc":
+            continue
+        items.append((m, p.endswith("1")))
+    vowels = [k for k, (m, _) in enumerate(items) if m in VOWEL_SHAPES]
+    if not vowels:
+        return breakdown_word(start, end, text, words, mapping, frame_ms)
+    hold = next((k for k in vowels if items[k][1]), vowels[-1])
+    want = [0 if k == hold else SUNG_VOWEL_MS if m in VOWEL_SHAPES else SUNG_CONS_MS.get(m, SUNG_SHAPE_MS)
+            for k, (m, _) in enumerate(items)]
+    rest = (end - start) - sum(want)
+    if rest < 2 * frame_ms:
+        return breakdown_word(start, end, text, words, mapping, frame_ms)
+    want[hold] = rest
+    out, t, acc = [], start, start
+    for (m, _), d in zip(items, want):
+        acc += d
+        e = min(end, round_to_period(int(acc), frame_ms))
+        if e > t:
+            out.append((m, t, e))
+        t = e
+    return out
+
+
+def track_layers(data: dict, words: dict, mapping: dict, frame_ms: int = FRAME_MS, sung: bool = False,
+                 lead_ms: int = 0):
+    """(phrases, words, phonemes): lists of (label, start ms, end ms). lead_ms moves everything that
+    much earlier (the sync offset, data/sync.json; whole frames, never before 0)."""
     def span(a: float, b: float) -> tuple[int, int]:
         s, e = round_to_period(to_ms(a), frame_ms), round_to_period(to_ms(b), frame_ms)
+        s, e = max(0, s - lead_ms), max(0, e - lead_ms)
         if s == e:
             e = round_to_period(s + 1000 // frame_ms, frame_ms)
         return s, e
@@ -152,7 +205,8 @@ def track_layers(data: dict, words: dict, mapping: dict, frame_ms: int = FRAME_M
     # they start after rounding (xLights' "one more frame" fix adds 20 ms, which rounds
     # back to the same frame); those zero-length words are not saved in the file.
     # Verified against Rockin' and Dominick as xLights saved them.
-    phon = [p for label, s, e in all_words for p in breakdown_word(s, e, label, words, mapping, frame_ms)]
+    brk = sung_breakdown if sung else breakdown_word
+    phon = [p for label, s, e in all_words for p in brk(s, e, label, words, mapping, frame_ms)]
     keep = lambda fx: [x for x in fx if x[2] > x[1]]
     return keep(phrases), keep(all_words), phon
 
@@ -207,10 +261,13 @@ def main(argv: list[str] | None = None) -> None:
     a.add_argument("json", type=Path)
     a.add_argument("--name", help="track name (default: the JSON file's name without .timing.json)")
     a.add_argument("--replace", action="store_true", help="replace a track of that name (new audio, e.g. a re-voiced skit)")
+    a.add_argument("--classic", action="store_true",
+                   help="xLights' own mouth breakdown; the default is the held-note rule (sung_breakdown, Rob 9 Dec 2026)")
     args = ap.parse_args(argv)
     words, mapping = load_dictionary()
     data = json.loads((SHOW_FOLDER / args.json).read_text(encoding="utf-8"))
-    built = track_layers(data, words, mapping)
+    built = track_layers(data, words, mapping, sung=args.cmd == "add" and not args.classic,
+                         lead_ms=mouth_lead_ms() if args.cmd == "add" else 0)
     xsq = SHOW_FOLDER / f"{args.sequence}.xsq"
     if args.cmd == "verify":
         saved = read_track(xsq, args.track)
@@ -221,7 +278,7 @@ def main(argv: list[str] | None = None) -> None:
     else:
         name = args.name or args.json.name.removesuffix(".json").removesuffix(".timing")
         add_track(xsq, name, built, args.replace)
-        print(f"added timing track {name!r} to {xsq.name}: "
+        print(f"added timing track {name!r} to {xsq.name} ({mouth_lead_ms()} ms early): "
               f"{len(built[0])} phrases, {len(built[1])} words, {len(built[2])} mouth shapes")
 
 

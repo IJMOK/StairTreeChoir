@@ -234,7 +234,7 @@ hr { margin: 32px 0; border: 0; border-top: 1px solid var(--line); }
 <p>Identify the data end of the string and the xConnect wires. <strong>TBC (Rob):</strong> which wire colour is data. Check against the arrows on the string and with a meter before connecting anything.</p>
 </li>
 <li>
-<p>Fit the pixels in <strong>wiring order</strong>, which is the node order in <code>data/tree-layout.json</code>:</p>
+<p>Fit the pixels in <strong>wiring order</strong>, which is the node order in <code>data/tree-layout.json</code>. Directions below are as you face the front; you wire from the back, where everything mirrors (node 1 is then at your base-left):</p>
 <table>
 <thead>
 <tr>
@@ -245,27 +245,27 @@ hr { margin: 32px 0; border: 0; border-top: 1px solid var(--line); }
 <tbody>
 <tr>
 <td>outline</td>
-<td>1 to 59: from node 1 at the base-left corner, along the base, up the right edge, over the apex, down the left edge</td>
+<td>1 to 59: from node 1 at the base-right corner, along the base to the left, up the left edge, over the apex, down the right edge</td>
 </tr>
 <tr>
 <td>mouth_wide</td>
-<td>60 to 68, left to right</td>
+<td>60 to 68, right to left</td>
 </tr>
 <tr>
 <td>mouth_small</td>
-<td>69 to 73, right to left</td>
+<td>69 to 73, left to right</td>
 </tr>
 <tr>
 <td>lip</td>
-<td>74 to 80, left to right</td>
-</tr>
-<tr>
-<td>eye_right</td>
-<td>81 to 86, viewer's right, top node first, clockwise</td>
+<td>74 to 80, right to left</td>
 </tr>
 <tr>
 <td>eye_left</td>
-<td>87 to 92, viewer's left, top node first, clockwise</td>
+<td>81 to 86, viewer's left, top node first, anticlockwise</td>
+</tr>
+<tr>
+<td>eye_right</td>
+<td>87 to 92, viewer's right, top node first, anticlockwise</td>
 </tr>
 </tbody>
 </table>
@@ -280,7 +280,7 @@ hr { margin: 32px 0; border: 0; border-top: 1px solid var(--line); }
 <p>Loop each lead across the back face to the next pixel in the same order.</p>
 </li>
 <li>
-<p>Node 1 is at the base-left. The string's input lead runs across the back face to the tree box's PG7 gland, with its xConnect plug at the end and a loop of slack.</p>
+<p>Node 1 is at the base-right seen from the front (base-left from the back). The string's input lead runs across the back face to the tree box's PG7 gland, with its xConnect plug at the end and a loop of slack.</p>
 </li>
 <li>
 <p>Cut the string after node 92 and seal the cut end.</p>
@@ -1405,7 +1405,7 @@ Previews of every part: <a href="../cad/previews" target="_blank" rel="noopener"
 <li>Socket edge screws to the old stair holes and their pilots (23mm deep from the back, so they reach the centre plane): 3.7mm of oak at the nearest. OK.</li>
 <li>Socket legs to the nearest pixel counterbore: 2.5mm. OK.</li>
 <li>Sockets against the tree: 20.2 mm³ of overlap, the crush ribs biting 0.2mm a side (up to 20 mm³ expected). OK.</li>
-<li>Tree box: plate's left edge at X = 83mm, cover bottom at Y = 126mm (from the tree's bottom-left), node 1's side. Its ear screws are 13.1mm from the nearest pixel hole centre. Placed by search (tools/cad_assembly.py place_tree_box): mark the real position from the tree.</li>
+<li>Tree box: plate's left edge at X = 212mm, cover bottom at Y = 126mm (from the tree's bottom-left), node 1's side. Its ear screws are 13.1mm from the nearest pixel hole centre. Placed by search (tools/cad_assembly.py place_tree_box): mark the real position from the tree.</li>
 <li>Tree box stands 60mm off the back face, the pixels 9mm proud of the front (flange 1 + dome 8, from the listing).</li>
 <li>Lowest point of the box (the SP17 plug on the SP16): 20mm above the tree's bottom edge, 120mm above the ground in the show; the cable bends below it.</li>
 <li>Tree box against the sockets: 0.0 mm³. OK.</li>
@@ -1716,10 +1716,10 @@ Previews of every part: <a href="../cad/previews" target="_blank" rel="noopener"
 </ul>
 <p>Order (xLights test chase to this tree's IP, DDP, 276 channels):</p>
 <ul>
-<li class="tick"><input type="checkbox" disabled> The chase starts at node 1, base-left</li>
-<li class="tick"><input type="checkbox" disabled> It runs along the base, up the right edge, over the apex and down the left edge (nodes 1 to 59)</li>
+<li class="tick"><input type="checkbox" disabled> The chase starts at node 1, base-right as you face the front</li>
+<li class="tick"><input type="checkbox" disabled> It runs along the base to the left, up the left edge, over the apex and down the right edge (nodes 1 to 59)</li>
 <li class="tick"><input type="checkbox" disabled> Mouth: wide arc 60 to 68, small arc 69 to 73, lip 74 to 80</li>
-<li class="tick"><input type="checkbox" disabled> Eyes: 81 to 86 on the viewer's right, 87 to 92 on the viewer's left</li>
+<li class="tick"><input type="checkbox" disabled> Eyes: 81 to 86 on the viewer's left, 87 to 92 on the viewer's right; 82 is the upper-left pixel of the left eye (quick check: light only 1, 81, 82 and 85, as on tree 10, 9 Dec 2026)</li>
 <li class="tick"><input type="checkbox" disabled> Node order matches the xLights model (face rest: lip only; AI: lip plus wide arc; O: small plus wide arcs)</li>
 </ul>
 <p>Power:</p>
@@ -1856,6 +1856,7 @@ Previews of every part: <a href="../cad/previews" target="_blank" rel="noopener"
 <li class="tick"><input type="checkbox" disabled> Every tree uses all four mouth shapes and rests on the lip in instrumentals</li>
 <li class="tick"><input type="checkbox" disabled> Eyes blink</li>
 <li class="tick"><input type="checkbox" disabled> Only the trees arranged to sing move their mouths</li>
+<li class="tick"><input type="checkbox" disabled> Sync offset: play the <strong>Sync Test</strong> playlist (FPP Status page; not scheduled) and watch from where the audience stands. Part 1 (green outlines): which tree's mouth looks in time with the clicks? Slot 1 is the right-most tree, slots 1-6 open 0, 50, 100, 150, 200, 250 ms early. Part 2 (blue): the same, reversed (slot 1 is 250 ms early). Part 1 slot ____ (= ____ ms), part 2 slot ____ (= ____ ms). Put the agreed lead in <code>data/sync.json</code> (<code>mouth_lead_ms</code>), then rewrite the timing tracks (<code>xl_timing add ... --replace</code>, xLights closed) and re-render (<a href="../tools/sync_test.py" target="_blank" rel="noopener">tools/sync_test.py</a>)</li>
 <li class="tick"><input type="checkbox" disabled> The Waiting loop plays and its one-minute pieces follow each other without a flicker (<a href="#show-night">show-night.md</a> &quot;The silent loops&quot;)</li>
 <li class="tick"><input type="checkbox" disabled> Schedule starts the show: set ____ (16:00 is proposed), started ____</li>
 <li class="tick"><input type="checkbox" disabled> After the Goodnight the Night loop starts by itself, dim, with no dark gap</li>
@@ -5203,6 +5204,11 @@ Previews of every part: <a href="../cad/previews" target="_blank" rel="noopener"
 <td>Goodnight Season</td>
 <td>Skit goodnight-season</td>
 <td>0:18</td>
+</tr>
+<tr>
+<td>Sync Test</td>
+<td>Sync Test</td>
+<td>1:11</td>
 </tr>
 </tbody>
 </table>

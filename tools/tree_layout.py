@@ -6,6 +6,12 @@ FPP) is generated from that JSON.
 
 Coordinates are mm, viewed from the front of the tree, x right, y down,
 origin at the top-left of the blank's bounding box.
+
+Wiring order (Rob, 9 Dec 2026, eye test on tree 10): the trees are wired from the BACK, so seen
+from the front the string is the mirror image of the order the nodes are designed in. Node 1 is at
+the base-RIGHT, the outline runs along the base to the left, up the left edge, over the apex and
+down the right edge; the first eye wired is the viewer's left one, each eye top node first and then
+anticlockwise. as_wired() renumbers the designed nodes into that order without moving any of them.
 """
 
 from __future__ import annotations
@@ -49,7 +55,7 @@ class Params:
 
 
 # Wiring order of the groups after the outline.
-GROUP_ORDER = ("outline", "mouth_wide", "mouth_small", "lip", "eye_right", "eye_left")
+GROUP_ORDER = ("outline", "mouth_wide", "mouth_small", "lip", "eye_left", "eye_right")
 
 # Mouth nodes lit for each xLights phoneme; outline and eyes are always lit.
 # "group" lights the whole group, "group[a:b]" a Python slice of it in wiring order
@@ -249,7 +255,7 @@ def face_nodes(cx: float, p: Params) -> dict[str, list[Point]]:
         return [(cx + dx, p.mouth_y + depth * (1 - (dx / half) ** 2)) for dx in xs]
 
     def hexagon(ex: float) -> list[Point]:
-        # Top node first, then clockwise as seen from the front.
+        # Top node first, then clockwise as seen from the front (as designed; as_wired() mirrors it).
         return [(ex + p.eye_r * math.sin(math.radians(a)), p.eye_y - p.eye_r * math.cos(math.radians(a)))
                 for a in range(0, 360, 60)]
 
@@ -262,6 +268,23 @@ def face_nodes(cx: float, p: Params) -> dict[str, list[Point]]:
         "eye_right": hexagon(cx + p.eye_dx),  # viewer's right, as seen from the front
         "eye_left": hexagon(cx - p.eye_dx),
     }
+
+
+def as_wired(groups: dict[str, list[Point]], cx: float) -> dict[str, list[Point]]:
+    """The designed groups renumbered in the order the trees are really wired (module docstring).
+
+    Each designed node is replaced by the node at its mirror position across the centre line, so the
+    set of positions (and every hole) stays exactly the same; only the order changes. The designed
+    right eye's mirror is the left eye, so the eyes swap names."""
+    every = [(g, pt) for g, pts in groups.items() for pt in pts]
+    out: dict[str, list[Point]] = {}
+    for g, pts in groups.items():
+        for x, y in pts:
+            name, pt = min(every, key=lambda e: math.dist(e[1], (2 * cx - x, y)))
+            if math.dist(pt, (2 * cx - x, y)) > 0.5:
+                raise ValueError(f"no mirror partner for {g} node at ({x:.1f}, {y:.1f})")
+            out.setdefault({"eye_right": "eye_left", "eye_left": "eye_right"}.get(g, g), []).append(pt)
+    return out
 
 
 def build_layout(blank: dict, p: Params = Params()) -> dict:
@@ -277,7 +300,7 @@ def build_layout(blank: dict, p: Params = Params()) -> dict:
     # counterbore never meets them: only the clearance hole runs alongside.
     pixel_r = p.clearance_dia / 2
     keepouts = [((h["x"], h["y"]), pixel_r + h["dia"] / 2 + p.hole_wall) for h in holes]
-    groups = {"outline": outline_nodes(inset, blank["corners"], p, keepouts), **face_nodes(cx, p)}
+    groups = as_wired({"outline": outline_nodes(inset, blank["corners"], p, keepouts), **face_nodes(cx, p)}, cx)
     nodes, ranges, n = [], {}, 1
     for g in GROUP_ORDER:
         pts = groups[g]

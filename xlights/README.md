@@ -4,7 +4,7 @@
 
 ## What's in it
 
-- **Custom model**, 39 × 90 grid at 10mm per cell, so it has the tree's real proportions. Node numbers are in wiring order (1 = base-left, data in).
+- **Custom model**, 39 × 90 grid at 10mm per cell, so it has the tree's real proportions. Node numbers are in wiring order (1 = base-right seen from the front, data in; the trees are wired from the back).
 - **Face definition** "StairTree" (Node Ranges), so the Faces effect and lip-sync work straight away:
 
 | Face key | Nodes | What lights |
@@ -96,7 +96,11 @@ Each section in `data/songs/<song>.json` names a **look** (tools/fx.py) instead 
 - **Whole-choir looks** on the `Outlines` group, one picture across all six trees: `choir_rainbow`, `choir_butterfly`, `choir_curtain`, `choir_galaxy`, `choir_spiral`, `choir_fire`, `choir_meteors`, `choir_snow`, `choir_shockwave` (too thin to see at choir scale so far).
 - **Palettes**: `rainbow` (turns one step per tree, so hues run across the choir), `xmas`, `candy`, `ice`, `white`, or a list of colours.
 - **Accents** on the layer above, on the beat: `flash`, `colour_hit`, `sparkle_hit`; `accent_every` thins them.
-- **Eyes** on `StairTreeN/Eyes`: `blink` (default, Faces does it), `follow` (trees that aren't singing look at the ones that are), `roll`, `rainbow` (spinning), `sparkle`. The Faces effect's eyes are switched off wherever an eye move runs.
+- **Eyes** on `StairTreeN/Eyes`: `blink` (default, Faces does it), `follow`, `roll`, `rainbow` (spinning), `sparkle`. The Faces effect's eyes are switched off wherever an eye move runs. Under `follow` (9 Dec 2026): a tree singing lead looks out front; a tree singing backing looks at the lead it answers (the trees singing lead now, or the last to sing); a silent tree looks at the lead singers, or at the backing singers when only backing is sung.
+
+**Drafting the sections from the song's structure** (9 Dec 2026): `python -m tools.draft_lights data/songs/<song>.json` drafts sections from `tools/structure.py` (choruses, verses, breaks, tag) and marks where they differ from the hand-made ones; `--write` replaces them, `--all` scores every song. The rules (L1–L7) are in its docstring: sections start on the beat before the first word, blocks under 8 s join the one before and blocks over 32 s split at their widest gap, the intro opens the curtain, verses are per-tree looks with eyes following, the first chorus a per-tree look (call and response shows) and later choruses whole-choir pictures, with accents every other beat and every beat in the last chorus, a whole-choir look for instrumentals of 8 s or more, a shimmer for the tag and the galaxy to end. Palettes come from the song's `"style"` or its hand sections.
+
+**Sync offset** (9 Dec 2026): how early every mouth moves is one number for the whole rig, `mouth_lead_ms` in `data/sync.json` (whole 50 ms frames, 0 until measured). `xl_timing add` moves every layer of a timing track that much earlier and `arrange_song` moves the singing windows with it, so changing it means rewriting the tracks and re-rendering. Measure it on site with the **Sync Test** playlist: `python -m tools.sync_test` writes `Sync Test.fseq` (written directly, no .xsq) and `Audio/Skits/sync-test.wav`; each tree opens on the clicks a different number of frames early (docs/test-checklist.md, E).
 
 What goes where, and why, was settled by experiment (tools/fx.py docstring): never put effects on `Choir` (the whole trees), because the Faces effect's black is see-through and the colour opens the mouths. The `Outlines` group (the six Outline sub-models) was added to the layout on 23 Oct 2026 for that reason; existing sequences need it listed: `python -m tools.xsq "<sequence>"` with the sequence closed (Rockin' and Dominick done).
 

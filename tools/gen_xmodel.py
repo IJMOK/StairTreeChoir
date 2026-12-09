@@ -23,8 +23,8 @@ XMODEL_FILE = ROOT / "xlights" / "StairTree.xmodel"
 MODEL_NAME = "StairTree"
 CELL_MM = 10.0  # one grid cell = 10mm, so the model keeps the tree's real proportions
 
-# Eye hexagons run top, upper-right, lower-right, bottom, lower-left, upper-left;
-# a closed eye keeps the lower three (a lid line).
+# Eye hexagons are wired top, upper-left, lower-left, bottom, lower-right, upper-right as seen
+# from the front (wired from the back, Rob 9 Dec 2026); a closed eye keeps the lower three (a lid line).
 CLOSED_EYE_OFFSETS = (2, 3, 4)
 
 COLOURS = {"mouth": "#FF0000", "eyes": "#FFFFFF", "outline": "#00FF00"}

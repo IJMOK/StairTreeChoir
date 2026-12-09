@@ -160,15 +160,21 @@ def nearest(pt, nodes):
 
 
 def place_tree_box(layout, p, drop):
-    """Lowest, then leftmost spot on the node-1 side where the SP17 plug (hanging `drop`
+    """Lowest, then outermost spot on the node-1 side where the SP17 plug (hanging `drop`
     below the box's z = 0) ends PLUG_ABOVE_EDGE above the tree's bottom edge, all four ear
     screws keep 13mm (hole radius 7.5 + a 4mm screw + 3.5mm of oak) from every pixel hole,
     the old stair holes are clear and the box stays inside the outline."""
     nodes = nodes_xy(layout)
     old = [(h["x"], layout["blank"]["height"] - h["y"], h["dia"] / 2) for h in layout["blank"]["existing_holes"]]
     outline = cad_tree.outline(layout, 0, 1)
+    # Node 1 is at the base-right seen from the front (wired from the back, Rob 9 Dec 2026): search
+    # outwards from that edge, i.e. the mirror of plate-left-edge positions 30..199 from the left.
+    w = layout["blank"]["width"]
+    xs = range(30, 200)
+    if nodes[0][0] > w / 2:
+        xs = [round(w - x - p["box_w"]) for x in xs]
     for y in range(math.ceil(drop + PLUG_ABOVE_EDGE), 400):
-        for x in range(30, 200):
+        for x in xs:
             place = box_to_tree(p, x, y)
             screws = ear_screws(p, place)
             if any(nearest(s, nodes) < 13 for s in screws):

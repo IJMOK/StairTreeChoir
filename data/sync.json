@@ -1,0 +1,4 @@
+{
+  "mouth_lead_ms": 0,
+  "note": "How early every mouth moves (ms, whole 50 ms frames). Measure on site with the Sync Test playlist (tools/sync_test.py), then re-write the timing tracks (xl_timing add --replace) and re-render."
+}

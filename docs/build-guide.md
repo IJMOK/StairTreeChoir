@@ -69,21 +69,21 @@ Safety: eye and ear protection, dust extraction for oak dust, hands clear of the
 Each tree takes one string of 92 pixels. The strings have 100: cut off the surplus 8 and keep them as repair spares.
 
 1. Identify the data end of the string and the xConnect wires. **TBC (Rob):** which wire colour is data. Check against the arrows on the string and with a meter before connecting anything.
-2. Fit the pixels in **wiring order**, which is the node order in `data/tree-layout.json`:
+2. Fit the pixels in **wiring order**, which is the node order in `data/tree-layout.json`. Directions below are as you face the front; you wire from the back, where everything mirrors (node 1 is then at your base-left):
 
    | Group | Nodes |
    |---|---|
-   | outline | 1 to 59: from node 1 at the base-left corner, along the base, up the right edge, over the apex, down the left edge |
-   | mouth_wide | 60 to 68, left to right |
-   | mouth_small | 69 to 73, right to left |
-   | lip | 74 to 80, left to right |
-   | eye_right | 81 to 86, viewer's right, top node first, clockwise |
-   | eye_left | 87 to 92, viewer's left, top node first, clockwise |
+   | outline | 1 to 59: from node 1 at the base-right corner, along the base to the left, up the left edge, over the apex, down the right edge |
+   | mouth_wide | 60 to 68, right to left |
+   | mouth_small | 69 to 73, left to right |
+   | lip | 74 to 80, right to left |
+   | eye_left | 81 to 86, viewer's left, top node first, anticlockwise |
+   | eye_right | 87 to 92, viewer's right, top node first, anticlockwise |
 
 3. **Press in the disks** first: one printed PETG disk in each front counterbore, ribbed edge first (front face out), pushed in flush with the face. It's a friction fit on crush ribs (no glue): `rib_od` 19.3 and `bore` 12.0 fitted on 13 Nov 2026 (cad/parts/pixel-disk.FCStd).
 4. Push each pixel in from the front, through the disk, until its clips snap behind it. The flange rests on the disk, about 1mm proud. The 30mm body ends level with the back face, so the leads come straight out of the back.
 5. Loop each lead across the back face to the next pixel in the same order.
-6. Node 1 is at the base-left. The string's input lead runs across the back face to the tree box's PG7 gland, with its xConnect plug at the end and a loop of slack.
+6. Node 1 is at the base-right seen from the front (base-left from the back). The string's input lead runs across the back face to the tree box's PG7 gland, with its xConnect plug at the end and a loop of slack.
 7. Cut the string after node 92 and seal the cut end.
 8. Test the string (checklist section B) before the mounts and the box go on.
 9. **TBC (Rob):** how the leads are held on the back face, and that the flange doesn't crack the disk when a pixel is pushed in. Use something rated for outdoor use for the leads.

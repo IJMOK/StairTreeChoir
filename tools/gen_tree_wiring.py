@@ -76,8 +76,11 @@ def tree_svg(layout: dict, place: dict | None) -> str:
         else:
             out.append(f'<text x="{f(x)}" y="{f(y - 12)}" class="nn" text-anchor="middle">{n["n"]}</text>')
     p1 = nodes[0]
-    out.append(f'<text x="{f(X(p1["x"]) - 8)}" y="{f(Yl(p1["y"]) + 44)}" class="big">PIXEL 1</text>')
-    out.append(f'<text x="{f(X(p1["x"]) - 8)}" y="{f(Yl(p1["y"]) + 60)}" class="sub">data in, base-left corner</text>')
+    side = "right" if p1["x"] > cxm else "left"
+    anchor = 'text-anchor="end"' if side == "right" else ""
+    lx = X(p1["x"]) + (8 if side == "right" else -8)
+    out.append(f'<text x="{f(lx)}" y="{f(Yl(p1["y"]) + 44)}" class="big" {anchor}>PIXEL 1</text>')
+    out.append(f'<text x="{f(lx)}" y="{f(Yl(p1["y"]) + 60)}" class="sub" {anchor}>data in, base-{side} corner</text>')
     out.append("</svg>")
     return "\n".join(out)
 
@@ -147,14 +150,14 @@ def page(layout: dict, place: dict | None) -> str:
 </head>
 <body>
 <main>
-<header><h1>Stair Tree Choir tree wiring</h1><p>One tree, seen from the front, to scale. The string runs in wiring order from pixel 1 at the base-left corner. {where}</p></header>
+<header><h1>Stair Tree Choir tree wiring</h1><p>One tree, seen from the front, to scale. The string runs in wiring order from pixel 1 at the base-right corner as you face the tree (the base-left when you wire it from the back). {where}</p></header>
 <div class="grid">
 <section class="card"><h2>Pixel layout, {len(layout["nodes"])} nodes</h2>{tree_svg(layout, place)}
-<div class="key"><span><i style="background:var(--hi)"></i>Pixel 1 (data in)</span><span><i style="background:var(--c-out)"></i>Outline {rng("outline")}</span><span><i style="background:var(--c-mouth)"></i>Mouth {groups["mouth_wide"][0]}-{groups["mouth_small"][-1]}</span><span><i style="background:var(--c-lip)"></i>Lip {rng("lip")}</span><span><i style="background:var(--c-eye)"></i>Eyes {groups["eye_right"][0]}-{groups["eye_left"][-1]}</span></div></section>
+<div class="key"><span><i style="background:var(--hi)"></i>Pixel 1 (data in)</span><span><i style="background:var(--c-out)"></i>Outline {rng("outline")}</span><span><i style="background:var(--c-mouth)"></i>Mouth {groups["mouth_wide"][0]}-{groups["mouth_small"][-1]}</span><span><i style="background:var(--c-lip)"></i>Lip {rng("lip")}</span><span><i style="background:var(--c-eye)"></i>Eyes {groups["eye_left"][0]}-{groups["eye_right"][-1]}</span></div></section>
 <section class="card"><h2>Connections to the box</h2><div class="scroll">{CONNECTIONS}</div>
 <ul>
-<li>Outline: base-left, along the base, up the right edge, over the apex and down the left edge, ending at node {groups["outline"][-1]}.</li>
-<li>Then mouth wide {rng("mouth_wide")} (left to right), mouth small {rng("mouth_small")} (right to left), lip {rng("lip")} (left to right), the viewer's right eye {rng("eye_right")}, the viewer's left eye {rng("eye_left")}. Dashed grey lines are leads that hop between groups on the back.</li>
+<li>Outline (as you face the tree): base-right, along the base to the left, up the left edge, over the apex and down the right edge, ending at node {groups["outline"][-1]}.</li>
+<li>Then mouth wide {rng("mouth_wide")} (right to left), mouth small {rng("mouth_small")} (left to right), lip {rng("lip")} (right to left), the viewer's left eye {rng("eye_left")}, the viewer's right eye {rng("eye_right")}, each eye from its top node anticlockwise. Directions are as you face the tree; from the back, where it is wired, they all mirror. Dashed grey lines are leads that hop between groups on the back.</li>
 <li>Pixel 1 takes the 5V data wire from the 74AHCT125 through R1 (33 ohm) and the JD terminal. The pixel lead leaves through the PG7 gland in the shelf and meets the tree's own lead at the xConnect plug.</li>
 <li>Pixel power (about 2.1A per tree) goes from the Wagos straight to the string. 12V reaches the board only at the Mini560 input.</li>
 <li>Each socket (v2) is held by two 5mm screws (5 x 45 in the bottom sockets, 5 x 35 in the top one) up through its rail into the tree's edge, on the centre plane, 14mm either side of the pixel straight above it (drawn as lines, the dot is the tip). Drill the pilots through the drilling jig, which sits on that pixel. Nothing goes into the faces, so the leads can run anywhere on the back.</li>

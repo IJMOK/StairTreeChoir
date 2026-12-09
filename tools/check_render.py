@@ -18,7 +18,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from tools.arrange_song import SHOW_FOLDER, TREES, asleep_spans, sings_line
+from tools.arrange_song import SHOW_FOLDER, TREES, asleep_spans, lead_times, sings_line
 from tools.tree_layout import LAYOUT_FILE, ROOT
 
 TREE_CHANNELS = 276
@@ -96,6 +96,8 @@ def main(argv: list[str] | None = None) -> None:
     arr = json.loads((ROOT / args.arrangement).read_text(encoding="utf-8"))
     raw, channels, frames, step = read_fseq(SHOW_FOLDER / f"{arr['sequence']}.fseq")
     timing = json.loads((SHOW_FOLDER / arr["lyrics_timing"]).read_text(encoding="utf-8"))
+    for seg, (a, b) in zip(timing["segments"], lead_times([(s["start_time"], s["end_time"]) for s in timing["segments"]])):
+        seg["start_time"], seg["end_time"] = a, b          # the render is drawn with the mouth lead
     groups: dict[str, list[int]] = {}
     for n in json.loads(LAYOUT_FILE.read_text(encoding="utf-8"))["nodes"]:
         groups.setdefault(n["group"], []).append(n["n"])
@@ -105,6 +107,8 @@ def main(argv: list[str] | None = None) -> None:
         return tuple(int(any(raw[base + (k - 1) * 3:base + k * 3] != b"\0\0\0" for k in groups[g]))
                      for g in MOUTH)
 
+    from tools.arrange_song import backing_lines
+    back = backing_lines(arr)
     bad = []
     for i, seg in enumerate(timing["segments"], 1):
         # Inside the line only: one frame of slack at each end for snapping to frames.
@@ -117,7 +121,13 @@ def main(argv: list[str] | None = None) -> None:
         moving = [t for t in TREES if len(shapes[t]) > 1 or shapes[t] - {REST}]
         group = arr["groups"][arr["lines"][str(i)]]
         want = [t for t in group if sings_line(arr, t, group, seg["start_time"])]
-        if moving != want:
+        # Lead and backing are separate tracks and may overlap: trees singing a line of the other
+        # track over this one may move too.
+        mine = i in back
+        others = {t for j, s2 in enumerate(timing["segments"], 1) if (j in back) != mine
+                  and s2["start_time"] < seg["end_time"] and s2["end_time"] > seg["start_time"]
+                  for t in arr["groups"][arr["lines"][str(j)]]}
+        if not set(want) <= set(moving) or set(moving) - set(want) - others:
             bad.append((i, moving, want))
     # Shut eyes: the eye hexagons' upper nodes (top, upper-right, upper-left) stay dark.
     upper = [first + o for first in (groups["eye_right"][0], groups["eye_left"][0]) for o in (0, 1, 5)]

@@ -81,7 +81,7 @@ Wi-Fi details come from `STAIRTREE_WIFI_SSID` and `STAIRTREE_WIFI_PSK`, else `~/
    ```
    (tree 3, device currently at 4.3.2.1; `--dry-run` shows what would be sent with the password hidden.) By hand instead: `curl -X POST -H "Content-Type: application/json" --data-binary @copy.json http://<device>/json/cfg` where `copy.json` is a copy of the tree's file with the real Wi-Fi name and a `psk` added; never commit that copy. WLED answers `{"success":true}` and reboots.
 3. **Join**: the tree reboots, joins the home Wi-Fi and takes its reserved `192.168.0.(220+NN)`. Open it there (http://stairtree-NN.local if mDNS works on your PC, otherwise the IP). Check Config > LED Preferences shows 92 LEDs on GPIO 16 and Config > Sync Interfaces has "Receive UDP realtime" ticked. If it could not join (wrong Wi-Fi name or password), it opens `WLED-AP` again after boot (`apBehavior` default); apply again with the right values.
-4. **Colour order**: send red, green and blue (the colour picker, or xLights Test) and if they come out wrong, change `COLOR_ORDER` in the generator (WLED's numbers: 0 GRB, 1 RGB, 2 BRG, 3 RBG, 4 BGR, 5 GBR), rebuild and apply again. Also check node 1 is the base-left corner.
+4. **Colour order**: send red, green and blue (the colour picker, or xLights Test) and if they come out wrong, change `COLOR_ORDER` in the generator (WLED's numbers: 0 GRB, 1 RGB, 2 BRG, 3 RBG, 4 BGR, 5 GBR), rebuild and apply again. Also check node 1 is the base-right corner as you face the front.
 5. **Test pattern**: with the Pi (or xLights) sending to it, the Peek view and the tree show the frames; Info shows realtime mode DDP and the sender's IP. Reserve the IP in the router too if it lets you.
 
 ## Not verified (no hardware yet)

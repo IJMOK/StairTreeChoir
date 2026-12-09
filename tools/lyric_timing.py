@@ -161,13 +161,21 @@ def apply_lrc_fallback(data: dict, starts: list[float], song_end: float,
     return fixed
 
 
-def tidy(data: dict, min_word: float = 0.1) -> None:
+def tidy(data: dict, min_word: float = 0.1, backing: set[int] | None = None) -> None:
     """Make the timing safe for xLights' word breakdown: lines don't overlap (a line that
     runs into the next is squeezed to end where it starts), and every word lasts at
     least min_word where its neighbours allow. A word shorter than a frame gets no
-    phonemes, so the mouth would hold its last shape through it."""
+    phonemes, so the mouth would hold its last shape through it.
+
+    backing: line numbers (1-based) on the backing track. Lines are only kept apart from lines
+    on the same track; a backing line may overlap the lead (tools/backing.py)."""
     segs = data["segments"]
-    for a, b in zip(segs, segs[1:]):
+    backing = backing or set()
+    pairs = []
+    for kind in (False, True):
+        same = [s for i, s in enumerate(segs, 1) if (i in backing) == kind]
+        pairs += list(zip(same, same[1:]))
+    for a, b in pairs:
         if a["end_time"] > b["start_time"] > a["start_time"]:
             s0, old, new = a["start_time"], a["end_time"], b["start_time"]
             scale = (new - s0) / (old - s0)

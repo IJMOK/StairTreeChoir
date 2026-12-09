@@ -9,8 +9,10 @@ Where effects go (verified by experiment on Rockin', 23 Oct 2026):
                        round the tree); buffer="Per Preview" makes it 2D (fire climbs the sides).
 - Outlines (group)     whole-choir looks, one picture across all six outlines. Only where no
                        tree has its own outline effect.
-- StairTreeN/Eyes      eye moves: the right ring then the left ring, 6 pixels each, clockwise
-                       from the top as seen from the front. The Faces effect's own eyes must
+- StairTreeN/Eyes      eye moves: both rings in wiring order, 6 pixels each from the top. As wired
+                       (Rob, 9 Dec 2026) that is the viewer's left eye first, each ring
+                       anticlockwise seen from the front; EYE_POS and EYE_RINGS are worked out
+                       from data/tree-layout.json, so never hard-code it. The Faces effect's own eyes must
                        be off meanwhile, or they show through wherever the eye effect is black.
 - Layers: 0 is the top layer. A look may use layers 0 and 1 itself; arrange_song shifts
   them down by one when a section has beat accents.
@@ -42,7 +44,23 @@ SHARED = {"buffer": ("Buffer", "BufferStyle"), "brightness": ("Color", "Brightne
           "layer_method": ("Blending", "LayerMethod"), "sparkles": ("Color", "SparkleFrequency"),
           "hue": ("Color", "Color_HueAdjust")}
 
-EYE_POS = {"up": 1, "right": 2, "down": 4, "left": 5}   # Skips start position (1-based) per gaze
+
+
+def _eye_geometry() -> tuple[dict[str, int], dict[str, int]]:
+    """Skips start positions (1-based) for each gaze, and which ring (0 or 1) each eye is in the
+    Eyes buffer, from the layout: a look up/down lights one pixel, left/right the pair on that side."""
+    layout = json.loads((ROOT / "data" / "tree-layout.json").read_text(encoding="utf-8"))
+    rings = sorted(("eye_left", "eye_right"), key=lambda g: layout["groups"][g][0])
+    first = layout["groups"][rings[0]][0]
+    ring = [(n["x"], n["y"]) for n in layout["nodes"] if first <= n["n"] < first + 6]
+    pos = {"up": min(range(6), key=lambda k: ring[k][1]) + 1, "down": max(range(6), key=lambda k: ring[k][1]) + 1}
+    for d, sign in (("right", 1), ("left", -1)):
+        side = sorted(range(6), key=lambda k: -sign * ring[k][0])[:2]
+        pos[d] = (side[0] if (side[0] + 1) % 6 == side[1] else side[1]) + 1
+    return pos, {g.split("_")[1]: i for i, g in enumerate(rings)}
+
+
+EYE_POS, EYE_RINGS = _eye_geometry()   # e.g. {"up": 1, "left": 2, "down": 4, "right": 5}, {"left": 0, "right": 1}
 
 
 @dataclass
@@ -306,10 +324,11 @@ def eyes(mode: str, tree: int, a: int, b: int, beats: list[int], cols: list[str]
         return [Fx(t, "SingleStrand", a, b, {**skips, "Skips_BandSize": 5, "Skips_SkipSize": 1, "Skips_StartPos": 2,
                                               "Skips_Advance": 0, "brightness": 60}, WHITE)]
     if mode == "wink":       # right eye open, left eye shut (its lower half), on two layers
-        return [Fx(t, "SingleStrand", a, b, {**skips, "Skips_BandSize": 6, "Skips_SkipSize": 6, "Skips_StartPos": 1,
-                                              "Skips_Advance": 0}, WHITE),
-                Fx(t, "SingleStrand", a, b, {**skips, "Skips_BandSize": 3, "Skips_SkipSize": 9, "Skips_StartPos": 9,
-                                              "Skips_Advance": 0}, WHITE, layer=1)]
+        open_at, shut_at = 6 * EYE_RINGS["right"] + 1, 6 * EYE_RINGS["left"] + 3
+        return [Fx(t, "SingleStrand", a, b, {**skips, "Skips_BandSize": 6, "Skips_SkipSize": 6,
+                                              "Skips_StartPos": open_at, "Skips_Advance": 0}, WHITE),
+                Fx(t, "SingleStrand", a, b, {**skips, "Skips_BandSize": 3, "Skips_SkipSize": 9,
+                                              "Skips_StartPos": shut_at, "Skips_Advance": 0}, WHITE, layer=1)]
     if mode in EYE_POS:      # a plain look in one direction
         return eyes("follow", tree, a, b, beats, cols, [(a, b, mode)])
     if mode == "follow":

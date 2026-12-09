@@ -75,6 +75,27 @@ FACES_COMMON = ("E_CHOICE_Faces_FaceDefinition=StairTree,E_CHOICE_Faces_EyeBlink
                 "E_CHECKBOX_Faces_Outline=0")
 
 
+SYNC_FILE = ROOT / "data" / "sync.json"
+
+
+def mouth_lead_ms() -> int:
+    """How early every mouth moves, in ms (data/sync.json "mouth_lead_ms", measured on site with
+    tools/sync_test.py; 0 if not set). The timing tracks' layers (tools/xl_timing.py add) and the
+    singing windows here both move by it, so the first shape of a line is still inside its window."""
+    if not SYNC_FILE.exists():
+        return 0
+    lead = int(json.loads(SYNC_FILE.read_text(encoding="utf-8")).get("mouth_lead_ms", 0))
+    if lead % FRAME_MS or lead < 0:
+        raise SystemExit(f"{SYNC_FILE.name}: mouth_lead_ms must be a whole number of {FRAME_MS} ms frames, not {lead}")
+    return lead
+
+
+def lead_times(line_times, lead_ms: int | None = None):
+    """Line times moved earlier by the mouth lead (never before 0)."""
+    lead = (mouth_lead_ms() if lead_ms is None else lead_ms) / 1000
+    return [(max(0.0, a - lead), max(0.0, b - lead)) for a, b in line_times]
+
+
 def snap(ms: float) -> int:
     return int(round(ms / FRAME_MS)) * FRAME_MS
 
@@ -96,26 +117,48 @@ def sings_line(arr: dict, tree: int, members: list[int], start_s: float) -> bool
     return tree in members and (len(members) == 1 or not inside(snap(start_s * 1000), asleep_spans(arr)[tree]))
 
 
-def singing_windows(arr: dict, line_times: list[tuple[float, float]], tree: int) -> list[tuple[int, int]]:
+def backing_lines(arr: dict) -> set[int]:
+    """Line numbers (1-based) sung as backing: "backing" in the arrangement (tools/backing.py).
+    Backing lines have their own timing track (arr["backing_track"]), so they may overlap the lead."""
+    return {int(n) for n in arr.get("backing", [])}
+
+
+def singing_windows(arr: dict, line_times: list[tuple[float, float]], tree: int,
+                    kind: str | None = None) -> list[tuple[int, int]]:
     """Merged [start, end) ms windows in which this tree sings.
 
     Each line's window opens LEAD_MS early and closes TAIL_MS late, but never past the
     midpoint to the neighbouring line, so a tree doesn't mouth the next singer's first
     syllable. Windows merge only across silence (consecutive lines both sung by this
-    tree), never across a line someone else sings."""
-    n = len(line_times)
+    tree), never across a line someone else sings.
+
+    kind "lead" or "backing" takes only those lines, with neighbours from the same kind (the two
+    are on separate timing tracks and may overlap); None is both, merged (who sings at all)."""
+    if kind is None:
+        both = sorted(singing_windows(arr, line_times, tree, "lead") + singing_windows(arr, line_times, tree, "backing"))
+        out: list[list[int]] = []
+        for a, b in both:
+            if out and a <= out[-1][1]:
+                out[-1][1] = max(out[-1][1], b)
+            else:
+                out.append([a, b])
+        return [(a, b) for a, b in out]
+    back = backing_lines(arr)
+    idx = [i for i in range(len(line_times)) if ((i + 1) in back) == (kind == "backing")]
     windows = []
-    for number, group in sorted(arr["lines"].items(), key=lambda kv: int(kv[0])):
-        i = int(number) - 1
+    for pos, i in enumerate(idx):
+        group = arr["lines"].get(str(i + 1))
+        if group is None:
+            continue
         start, end = line_times[i]
         if not sings_line(arr, tree, arr["groups"][group], start):
             continue
         lo, hi = start * 1000 - LEAD_MS, end * 1000 + TAIL_MS
-        if i > 0:
-            lo = max(lo, (line_times[i - 1][1] + start) * 500)
-        if i < n - 1:
-            hi = min(hi, (end + line_times[i + 1][0]) * 500)
-        windows.append([snap(lo), snap(hi), i])
+        if pos > 0:
+            lo = max(lo, (line_times[idx[pos - 1]][1] + start) * 500)
+        if pos < len(idx) - 1:
+            hi = min(hi, (end + line_times[idx[pos + 1]][0]) * 500)
+        windows.append([snap(lo), snap(hi), pos])
     merged = []
     for w in windows:
         if merged and w[2] == merged[-1][2] + 1 and w[0] - merged[-1][1] < MERGE_GAP_MS:
@@ -123,6 +166,30 @@ def singing_windows(arr: dict, line_times: list[tuple[float, float]], tree: int)
         else:
             merged.append(w)
     return [(max(0, a), b) for a, b, _ in merged]
+
+
+def minus(windows, cuts) -> list[tuple[int, int]]:
+    """windows with every cut removed."""
+    out = []
+    for a, b in windows:
+        pieces = [(a, b)]
+        for c, d in cuts:
+            pieces = [q for x, y in pieces for q in ((x, min(y, c)), (max(x, d), y)) if q[1] > q[0]]
+        out += pieces
+    return out
+
+
+def track_windows(arr: dict, line_times, tree: int) -> list[tuple[int, int, str]]:
+    """(start, end, timing track) for the Faces effect: the lead track where the tree sings lead,
+    the backing track where it sings backing and not lead (lead wins if a tree is on both)."""
+    lead = singing_windows(arr, line_times, tree, "lead")
+    out = [(a, b, arr["lyrics_track"]) for a, b in lead]
+    back = singing_windows(arr, line_times, tree, "backing")
+    if back:
+        if not arr.get("backing_track"):
+            raise ValueError("backing lines need a backing_track (python -m tools.backing)")
+        out += [(a, b, arr["backing_track"]) for a, b in minus(back, lead)]
+    return sorted(out)
 
 
 def inside(t: int, windows) -> bool:
@@ -140,13 +207,12 @@ def faces_plan(arr: dict, line_times, tree: int, song_ms: int,
     """Back-to-back Faces effects covering the whole song: (start, end, settings).
     Eyes blink (Auto), are off where an eye move runs, and are shut while asleep; a move's
     (start, end, phoneme) mouths and (start, end, Faces_Eyes value) eye states win over all that."""
-    sing = f"E_CHOICE_Faces_TimingTrack={arr['lyrics_track']},{FACES_COMMON}"
     rest = f"E_CHOICE_Faces_Phoneme=rest,{FACES_COMMON}"
     pieces, t = [], 0
-    for a, b in singing_windows(arr, line_times, tree):
+    for a, b, track in track_windows(arr, line_times, tree):
         if a > t:
             pieces.append((t, a, rest))
-        pieces.append((a, b, sing))
+        pieces.append((a, b, f"E_CHOICE_Faces_TimingTrack={track},{FACES_COMMON}"))
         t = b
     if t < song_ms:
         pieces.append((t, song_ms, rest))
@@ -203,15 +269,33 @@ def toward(target: float, me: int) -> str:
     return "left" if target > me else "right"
 
 
-def gaze_pieces(a: int, b: int, tree: int, sing: dict) -> list[tuple[int, int, str]]:
-    """While others sing and this tree doesn't, look towards them (see toward())."""
-    edges = [e for t in TREES for w in sing[t] for e in w]
+def gaze_pieces(a: int, b: int, tree: int, sing: dict, lead: dict | None = None) -> list[tuple[int, int, str]]:
+    """While others sing and this tree doesn't, look towards them (see toward()).
+
+    With backing lines (lead: each tree's lead windows; Rob, 9 Dec 2026): a tree singing lead looks
+    out front; a tree singing backing looks at the lead it answers (singing now, or the last to sing
+    lead); a silent tree looks at whoever sings lead, else at the backing singers."""
+    lead = lead if lead is not None else sing
+    edges = [e for t in TREES for w in (*sing[t], *lead[t]) for e in w]
+
+    def last_lead(x: int) -> list[int]:
+        ends = {t: max((e for _, e in lead[t] if e <= x), default=None) for t in TREES}
+        latest = max((e for e in ends.values() if e is not None), default=None)
+        return [] if latest is None else [t for t, e in ends.items() if e is not None and latest - e <= FRAME_MS]
+
     out = []
     for x, y in cut(a, b, edges):
-        singers = [t for t in TREES if inside(x, sing[t])]
-        if not singers or tree in singers:
+        on_lead = [t for t in TREES if inside(x, lead[t])]
+        on_back = [t for t in TREES if inside(x, sing[t]) and t not in on_lead]
+        if tree in on_lead:
             continue
-        d = toward(sum(singers) / len(singers), tree)
+        if tree in on_back:
+            focus = [t for t in (on_lead or last_lead(x)) if t != tree]
+        else:
+            focus = on_lead or on_back
+        if not focus:
+            continue
+        d = toward(sum(focus) / len(focus), tree)
         if out and out[-1][2] == d and out[-1][1] == x:
             out[-1] = (out[-1][0], y, d)
         else:
@@ -294,6 +378,7 @@ def plan_song(arr: dict, line_times, beats_s: list[float], song_ms: int):
         song_ms = min(song_ms, snap(arr["end_at"] * 1000))
     beats_ms = [snap(b * 1000) for b in beats_s]
     sing = {t: singing_windows(arr, line_times, t) for t in TREES}
+    lead_sing = {t: singing_windows(arr, line_times, t, "lead") for t in TREES}
     anyone = [w for t in TREES for w in sing[t]]
     sing_edges = [e for w in anyone for e in w]
     effects: list[fx.Fx] = []
@@ -336,7 +421,7 @@ def plan_song(arr: dict, line_times, beats_s: list[float], song_ms: int):
             continue
         for t in TREES:
             if mode in ("follow", "glance"):
-                gz = (merge_gazes(gaze_pieces(a, b, t, sing), guest_gazes(arr, a, b, t)) if mode == "follow"
+                gz = (merge_gazes(gaze_pieces(a, b, t, sing, lead_sing), guest_gazes(arr, a, b, t)) if mode == "follow"
                       else glance_pieces(a, b, t, glances))
                 effects += fx.eyes("follow", t, a, b, in_beats, [], gz)
                 eyes_off[t] += [(g0, g1) for g0, g1, _ in gz if g1 - g0 >= 100]
@@ -489,7 +574,7 @@ def call(cmd: dict) -> dict:
                                  headers={"Content-Type": "application/json"})
     for attempt in range(10):  # xLights answers 503 while it's busy (rendering, saving)
         try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
+            with urllib.request.urlopen(req, timeout=300) as resp:   # renderAll of a long song can take minutes
                 return json.loads(resp.read().decode() or "{}")
         except urllib.error.HTTPError as e:
             if e.code != 503 or attempt == 9:
@@ -520,7 +605,7 @@ def main(argv: list[str] | None = None) -> None:
     arr = json.loads((ROOT / args.arrangement if not args.arrangement.is_absolute() else args.arrangement)
                      .read_text(encoding="utf-8"))
     timing = json.loads((SHOW_FOLDER / arr["lyrics_timing"]).read_text(encoding="utf-8"))
-    line_times = [(s["start_time"], s["end_time"]) for s in timing["segments"]]
+    line_times = lead_times([(s["start_time"], s["end_time"]) for s in timing["segments"]])
     if len(line_times) != len(arr["lines"]):
         raise SystemExit(f"{len(arr['lines'])} lines arranged but the timing has {len(line_times)}")
     beats = json.loads((SHOW_FOLDER / arr["beats"]).read_text(encoding="utf-8"))
@@ -556,7 +641,7 @@ def main(argv: list[str] | None = None) -> None:
     for e in sorted(effects, key=lambda e: e.layer):   # layer 0 first, so layer 1 exists when it's needed
         add(e.target, e.xl_name, e.start, e.end, e.settings_string(), e.palette_string(), e.layer)
     print(call({"cmd": "renderAll"}))
-    urllib.request.urlopen("http://127.0.0.1:49913/saveSequence", timeout=60).read()
+    urllib.request.urlopen("http://127.0.0.1:49913/saveSequence", timeout=300).read()
     print("Rendered and saved.")
 
 

@@ -40,8 +40,11 @@ def test_palette_string():
 
 
 def test_eye_gaze_positions_land_on_the_right_pixels():
-    # ring order: top, upper-right, lower-right, bottom, lower-left, upper-left (1-based start)
+    # as wired (Rob, 9 Dec 2026), seen from the front: top, upper-left, lower-left, bottom, lower-right,
+    # upper-right (1-based start), the viewer's left eye first
     (e,) = fx.eyes("follow", 2, 0, 1000, [], [], [(0, 1000, "left")])
     assert e.target == "StairTree2/Eyes"
-    assert e.settings["Skips_StartPos"] == 5 and e.settings["Skips_BandSize"] == 2
+    assert e.settings["Skips_StartPos"] == 2 and e.settings["Skips_BandSize"] == 2
+    assert fx.EYE_POS == {"up": 1, "left": 2, "down": 4, "right": 5}
+    assert fx.EYE_RINGS == {"left": 0, "right": 1}
     assert e.settings["Skips_BandSize"] + e.settings["Skips_SkipSize"] == 6   # same spot in both 6-pixel eyes
