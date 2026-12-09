@@ -55,28 +55,36 @@
       4,
       5,
       6
+    ],
+    "12": [
+      1,
+      2
+    ],
+    "56": [
+      5,
+      6
     ]
   },
   "lines": {
-    "1": "A",
-    "2": "B",
-    "3": "outer+middle",
-    "4": "all",
-    "5": "all",
-    "6": "all",
-    "7": "all",
+    "1": "12",
+    "2": "12",
+    "3": "12",
+    "4": "12",
+    "5": "B",
+    "6": "A",
+    "7": "B",
     "8": "all",
-    "9": "odd",
-    "10": "t2+t3+t4+t5+t6",
-    "11": "t2+t3+t4+t5+t6",
+    "9": "inner",
+    "10": "inner",
+    "11": "inner",
     "12": "all",
     "13": "all",
     "14": "all",
     "15": "all",
     "16": "all",
-    "17": "inner",
-    "18": "inner+middle",
-    "19": "all",
+    "17": "56",
+    "18": "56",
+    "19": "56",
     "20": "all",
     "21": "all",
     "22": "all",
@@ -193,5 +201,5 @@
       }
     }
   ],
-  "notes": "Lines numbered as in Audio/OComeAll.json (1-24). Three verses, each followed by the four-line refrain sung by the full choir. Verses build towards everyone: verse 1 trio A, trio B, the outer four, all; verse 2 odd, even, middle four, all; verse 3 inner pair, middle four, all. Looks: majestic gold and white only: curtain opening, slow gold marquee, gold/white spirals with white flashes on the refrains, white-gold beat pulses and a white/gold marquee in the verses, sparkling final refrain, curtain closing."
+  "notes": "Who sings each line: drafted 9 Dec 2026 by tools/draft_arrange (rules R0-R5: first chorus trio call and response, later choruses everyone, verses one group per sentence building from pairs to trios to everyone, shared evenly). Where the text below says who sings, it describes the earlier hand arrangement (in git before this change); the looks are unchanged. Lines numbered as in Audio/OComeAll.json (1-24). Three verses, each followed by the four-line refrain sung by the full choir. Verses build towards everyone: verse 1 trio A, trio B, the outer four, all; verse 2 odd, even, middle four, all; verse 3 inner pair, middle four, all. Looks: majestic gold and white only: curtain opening, slow gold marquee, gold/white spirals with white flashes on the refrains, white-gold beat pulses and a white/gold marquee in the verses, sparkling final refrain, curtain closing."
 }

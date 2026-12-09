@@ -26,3 +26,11 @@ def test_draft_follows_robs_rules():
     assert g[4] == g[5] and g[6] == g[7] and len(g[4]) == 2 and g[6] == [1, 2, 3, 4, 5, 6]   # sentence by sentence, pairs building to everyone
     assert all(x == [1, 2, 3, 4, 5, 6] for x in g[8:12])    # later chorus: everyone
     assert g[12] == [5] and [x[0] for x in g[13:]] == [1, 2, 3]   # solo shout, then the repeats pass along
+
+
+def test_asleep_trees_sing_nothing():
+    from tools import draft_arrange as da
+    segs = [{"start_time": float(i * 4), "end_time": i * 4 + 3.0, "text": t}
+            for i, t in enumerate(["one thing.", "two things.", "three things.", "four things."])]
+    got = da.draft(segs, set(), [{"tree": 5, "from": None, "until": None}])
+    assert all(5 not in g and g for g in got)

@@ -9,11 +9,18 @@ Step 3 of the arranging rules (Rob, 9 Dec 2026). Rules so far, from Rob's Domini
      is everyone.
   R2 first chorus = call and response: its lead lines on LEAD_GROUP, backing on the rest (R1);
      later choruses: everyone, backing included.
+  R2b a first chorus with no backing lines: call and response between the trios, line by line,
+     everyone on its last line (Dominick's split needs a backing part to answer the lead).
+  R5 share the singing: each verse sentence goes to the pair (or trio) that has sung least so far
+     (ties in VERSE_GROUPS / TRIOS order), so the middle trees aren't left out of short verses.
   R3 verses hand on by sentence and build: one group holds a whole sentence (lines up to a full stop,
      question mark or exclamation, at most 4 lines), then the next takes over, building from pairs
      (VERSE_GROUPS, rotating) to trios (TRIOS, alternating) to everyone on the last sentence (verse_size).
   R4 tag: a line before a run of repeats is a solo (SOLO_TREE: Bramble shouts "Buon Natale"), and the
      repeats pass from tree to tree, 1 to 6.
+  R0 the story wins: a tree asleep (the arrangement's "asleep") sings nothing while it sleeps; it is
+     taken out of every group, a solo of its passes to SOLO_STANDIN, and a line left with nobody
+     goes to everyone awake.
 The score compares the draft with the arrangement (for Dominick, every line is Rob's): exact
 matches, and the average overlap of the tree sets (Jaccard), so a near miss counts for something.
 Where the draft disagrees with Rob, a rule is missing or wrong.
@@ -35,6 +42,7 @@ TRIOS = [[1, 2, 3], [4, 5, 6]]
 VERSE_GROUPS = [[1, 2], [5, 6], [3, 4]]
 BUILD_GROUP = [1, 2, 3, 4, 5, 6]
 SOLO_TREE = 5
+SOLO_STANDIN = 4
 ALL = list(TREES)
 
 
@@ -62,13 +70,21 @@ def sentences(segs, idx: list[int]) -> list[list[int]]:
     return out
 
 
-def draft(segs: list[dict], backing: set[int] | None = None) -> list[list[int]]:
-    """Trees for every line (0-based list)."""
+def draft(segs: list[dict], backing: set[int] | None = None, asleep: list[dict] | None = None) -> list[list[int]]:
+    """Trees for every line (0-based list). asleep: the arrangement's "asleep" list (R0)."""
     n = len(segs)
     st = analyse(segs)["lines"]
     back = backing if backing is not None else {i + 1 for i, s in enumerate(segs) if is_backing_text(s["text"])}
     out: list[list[int] | None] = [None] * n
-    rot = trio = 0
+    sung = {t: 0.0 for t in ALL}
+
+    def least(cands: list[list[int]]) -> list[int]:
+        return min(cands, key=lambda g: sum(sung[t] for t in g) / len(g))
+
+    def credit(x: int) -> None:
+        for t in out[x] or []:
+            sung[t] += segs[x]["end_time"] - segs[x]["start_time"]
+
     i = 0
     while i < n:
         lab = st[i]
@@ -78,8 +94,17 @@ def draft(segs: list[dict], backing: set[int] | None = None) -> list[list[int]]:
         block = list(range(i, j + 1))
         lead = [x for x in block if x + 1 not in back]
         if lab["kind"] == "chorus":
-            for x in block:
-                out[x] = LEAD_GROUP if lab["occurrence"] == 1 and x in lead else ALL
+            answered = any(x + 1 in back for x in block)
+            first_trio = least(TRIOS)
+            for k, x in enumerate(block):
+                if lab["occurrence"] > 1 or x not in lead:
+                    out[x] = ALL
+                elif answered:
+                    out[x] = LEAD_GROUP
+                else:                       # R2b
+                    out[x] = ALL if x == block[-1] else (first_trio if k % 2 == 0 else
+                                                         [t for t in ALL if t not in first_trio])
+                credit(x)
         elif lab["kind"] == "tag":
             for k, x in enumerate(block):
                 same_next = x + 1 < n and segs[x + 1]["text"].strip() == segs[x]["text"].strip()
@@ -92,16 +117,10 @@ def draft(segs: list[dict], backing: set[int] | None = None) -> list[list[int]]:
             sents = sentences(segs, lead)
             for k, sent in enumerate(sents):
                 size = verse_size(k, len(sents))
-                if size == 2:
-                    g = VERSE_GROUPS[rot % len(VERSE_GROUPS)]
-                    rot += 1
-                elif size == 3:
-                    g = TRIOS[trio % len(TRIOS)]
-                    trio += 1
-                else:
-                    g = BUILD_GROUP
+                g = least(VERSE_GROUPS) if size == 2 else least(TRIOS) if size == 3 else BUILD_GROUP
                 for x in sent:
                     out[x] = g
+                    credit(x)
         # R1: backing in this block answers the lead before it; a closing run with no lead after is everyone
         for x in block:
             if x + 1 not in back or lab["kind"] == "tag" or (lab["kind"] == "chorus" and lab["occurrence"] > 1):
@@ -115,6 +134,16 @@ def draft(segs: list[dict], backing: set[int] | None = None) -> list[list[int]]:
             else:
                 out[x] = sorted(set(ALL) - set(out[after[0]])) or ALL
         i = j + 1
+    for x, g in enumerate(out):        # R0: nobody sings in their sleep
+        t = segs[x]["start_time"]
+        dozing = {a["tree"] for a in asleep or []
+                  if (a.get("from") is None or a["from"] <= t) and (a.get("until") is None or t < a["until"])}
+        if not dozing & set(g):
+            continue
+        if g == [SOLO_TREE] and SOLO_STANDIN not in dozing:
+            out[x] = [SOLO_STANDIN]
+        else:
+            out[x] = [y for y in g if y not in dozing] or [y for y in ALL if y not in dozing]
     return [sorted(g) for g in out]
 
 
@@ -133,7 +162,7 @@ def main(argv: list[str] | None = None) -> None:
     arr = json.loads(path.read_text(encoding="utf-8"))
     segs = json.loads((SHOW_FOLDER / arr["lyrics_timing"]).read_text(encoding="utf-8"))["segments"]
     back = {int(x) for x in arr["backing"]} if "backing" in arr else None
-    got = draft(segs, back)
+    got = draft(segs, back, arr.get("asleep"))
     want = [sorted(arr["groups"][arr["lines"][str(i)]]) if str(i) in arr["lines"] else [] for i in range(1, len(segs) + 1)]
     st = analyse(segs)["lines"]
     for i, (w, g) in enumerate(zip(want, got), 1):

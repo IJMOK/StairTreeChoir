@@ -42,26 +42,30 @@
       4,
       5,
       6
+    ],
+    "12": [
+      1,
+      2
     ]
   },
   "lines": {
-    "1": "A",
-    "2": "B",
-    "3": "A",
-    "4": "B",
-    "5": "B",
-    "6": "A",
-    "7": "B",
-    "8": "A",
-    "9": "outer",
-    "10": "outer+middle",
-    "11": "all",
-    "12": "all",
-    "13": "all",
-    "14": "all",
+    "1": "12",
+    "2": "12",
+    "3": "12",
+    "4": "12",
+    "5": "all",
+    "6": "all",
+    "7": "all",
+    "8": "all",
+    "9": "B",
+    "10": "A",
+    "11": "B",
+    "12": "A",
+    "13": "B",
+    "14": "A",
     "15": "all",
-    "16": "inner",
-    "17": "inner+middle",
+    "16": "all",
+    "17": "all",
     "18": "all",
     "19": "all",
     "20": "all",
@@ -150,5 +154,5 @@
       "palette": "rainbow"
     }
   ],
-  "notes": "Lines are numbered as in the lyric timing (1-22); lyrics stay in the show folder. A = StairTree1-3, B = StairTree4-6: call and response in the verses, then the bridges build from the outer (or inner) pair to the full choir. Looks (tools/fx.py, 23 Oct 2026): curtain-open intro, rainbow chases with the resting trees watching the singers, gold theatre-lights bridge, rainbow sweeps across the choir in the refrains, flowing rainbows, colour hits and spinning rainbow eyes in the sax break, candy-cane bridge, sparkling finale, galaxy outro."
+  "notes": "Who sings each line: drafted 9 Dec 2026 by tools/draft_arrange (rules R0-R5: first chorus trio call and response, later choruses everyone, verses one group per sentence building from pairs to trios to everyone, shared evenly). Where the text below says who sings, it describes the earlier hand arrangement (in git before this change); the looks are unchanged. Lines are numbered as in the lyric timing (1-22); lyrics stay in the show folder. A = StairTree1-3, B = StairTree4-6: call and response in the verses, then the bridges build from the outer (or inner) pair to the full choir. Looks (tools/fx.py, 23 Oct 2026): curtain-open intro, rainbow chases with the resting trees watching the singers, gold theatre-lights bridge, rainbow sweeps across the choir in the refrains, flowing rainbows, colour hits and spinning rainbow eyes in the sax break, candy-cane bridge, sparkling finale, galaxy outro."
 }
